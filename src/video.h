@@ -14,4 +14,6 @@ void video_hide(void);       /* deja de mostrar el ultimo cuadro */
 
 /* hilo principal: dibuja el cuadro nuevo, si lo hay */
 bool video_has_picture(void);
-bool video_draw(void);
+/* force: redibuja el ultimo aunque no haya uno nuevo. overlay (o NULL) se
+ * dibuja encima, en cada pantalla. Devuelve 1 = cuadro nuevo, 0 = nada nuevo. */
+bool video_draw(bool force, void (*overlay)(void));

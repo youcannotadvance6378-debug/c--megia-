@@ -24,6 +24,7 @@ sft_kind_t sft_parse_header(const uint8_t raw[SFT_HEADER_SIZE], sft_header_t *h)
     h->flags    = le16(raw + 6) & (uint16_t)~128;  /* 128: la consola acepta mando */
     h->width    = le32(raw + 8);
     h->height   = le32(raw + 12);
+    h->age_us   = le32(raw + 16);
     h->length   = le32(raw + 20);
     h->sequence = le32(raw + 28);
 
@@ -51,7 +52,8 @@ static int wait_fd(int fd, bool for_write)
     return r > 0 ? 1 : 0;
 }
 
-int sft_connect(const char *ip, int port, int timeout_ms, const volatile bool *stop)
+int sft_connect(const char *ip, int port, int timeout_ms, const volatile bool *stop,
+                sft_tune_t tune, void *tune_ctx)
 {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
@@ -62,8 +64,7 @@ int sft_connect(const char *ip, int port, int timeout_ms, const volatile bool *s
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
 
-    int rcv = 128 * 1024;
-    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof(rcv));
+    if (tune) tune(fd, tune_ctx);
 
     int fl = fcntl(fd, F_GETFL, 0);
     if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) goto fail;

@@ -247,11 +247,12 @@ static void draw_quad(frame_t *f, float *attribs, float *scale)
     GX2DrawEx(GX2_PRIMITIVE_MODE_QUADS, 4, 0, 1);
 }
 
-bool video_draw(void)
+bool video_draw(bool force, void (*overlay)(void))
 {
     OSLockMutex(&draw_lock);
     OSLockMutex(&index_lock);
-    int i = (latest >= 0 && serial != drawn_serial) ? latest : -1;
+    bool fresh = latest >= 0 && serial != drawn_serial;
+    int i = (fresh || force) ? latest : -1;
     if (i >= 0) { drawing = i; drawn_serial = serial; }
     OSUnlockMutex(&index_lock);
 
@@ -264,10 +265,12 @@ bool video_draw(void)
         WHBGfxBeginRenderTV();
         WHBGfxClearColor(0, 0, 0, 1);
         draw_quad(&frames[i], tv_attribs, tv_scale);
+        if (overlay) overlay();
         WHBGfxFinishRenderTV();
         WHBGfxBeginRenderDRC();
         WHBGfxClearColor(0, 0, 0, 1);
         draw_quad(&frames[i], drc_attribs, drc_scale);
+        if (overlay) overlay();
         WHBGfxFinishRenderDRC();
         WHBGfxFinishRender();
         GX2DrawDone();   /* la GPU ya no lee la textura */
@@ -276,7 +279,7 @@ bool video_draw(void)
         OSUnlockMutex(&index_lock);
     }
     OSUnlockMutex(&draw_lock);
-    return i >= 0;
+    return i >= 0 && fresh;
 }
 
 void video_shutdown(void)

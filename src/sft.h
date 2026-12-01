@@ -23,14 +23,19 @@ typedef enum { SFT_BAD = -1, SFT_EMPTY, SFT_VIDEO, SFT_AUDIO, SFT_STATUS } sft_k
 typedef struct {
     uint16_t flags;
     uint32_t width, height;   /* en audio: frecuencia y canales */
+    uint32_t age_us;          /* video: antiguedad del cuadro en la Switch al enviarlo */
     uint32_t length;          /* bytes que siguen a la cabecera */
     uint32_t sequence;
 } sft_header_t;
 
 sft_kind_t sft_parse_header(const uint8_t raw[SFT_HEADER_SIZE], sft_header_t *out);
 
+/* Ajusta el socket antes de conectar (opciones propias de cada plataforma). */
+typedef void (*sft_tune_t)(int fd, void *ctx);
+
 /* Todas las esperas revisan *stop cada ~100 ms. */
-int  sft_connect(const char *ip, int port, int timeout_ms, const volatile bool *stop);  /* fd, o -1 */
+int  sft_connect(const char *ip, int port, int timeout_ms, const volatile bool *stop,
+                 sft_tune_t tune, void *tune_ctx);  /* fd, o -1 */
 /* 0 = leido entero; -1 = error, cierre o parada. idle_ok: esperar sin limite
  * al primer byte (la consola calla si no hay juego); despues, 5 s sin datos es error. */
 int  sft_read(int fd, uint8_t *buf, size_t len, bool idle_ok, const volatile bool *stop);
