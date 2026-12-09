@@ -26,7 +26,7 @@
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.5.1"
+#define VERSION     "0.5.2"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -179,7 +179,7 @@ static int stream_thread(int argc, void *argv)
         } else {
             set_status("Conectado. Abre un juego en la Switch.");
             slot_t *held = NULL;
-            pad_set_accepts(false);
+            pad_reset();
             pad_start(fd);
             const char *why = receive_loop(fd, &held);
             pad_stop();

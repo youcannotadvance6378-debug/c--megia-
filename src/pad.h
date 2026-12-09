@@ -3,7 +3,8 @@
 #include <stdbool.h>
 #include <vpad/input.h>
 
-void pad_set_accepts(bool accepts);   /* la consola dice si acepta mando (flag 128 de sus cabeceras) */
+void pad_set_accepts(bool accepts);   /* solo true cuenta; aguanta 3 s sin nuevas cabeceras con el bit */
+void pad_reset(void);                 /* al empezar una conexion */   /* la consola dice si acepta mando (flag 128 de sus cabeceras) */
 bool pad_accepts(void);
 void pad_set_enabled(bool on);        /* opcion del usuario, antes de conectar */
 bool pad_enabled(void);

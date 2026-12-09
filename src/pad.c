@@ -23,6 +23,8 @@ static bool lock_ready;
 static OSThread thread;
 static uint8_t *stack;
 static volatile bool running, accepts;
+static volatile uint32_t input_seen_ms;   /* ultima cabecera con el bit de mando */
+#define ACCEPT_HOLD_MS 3000                /* no se pierde el mando por un paquete sin el bit */
 static int pad_fd = -1;
 static uint64_t cur_buttons;
 static int cur_lx, cur_ly, cur_rx, cur_ry;
@@ -50,8 +52,17 @@ static volatile bool enabled = true;
 void pad_set_enabled(bool on) { enabled = on; }
 bool pad_enabled(void) { return enabled; }
 
-void pad_set_accepts(bool value) { accepts = value; }
-bool pad_accepts(void) { return accepts; }
+static uint32_t now_ms(void) { return (uint32_t)OSTicksToMilliseconds(OSGetTime()); }
+
+/* Solo "si" cuenta: un paquete sin el bit no quita el mando (antes hacia que la Switch lo conectara y desconectara sin parar). */
+void pad_set_accepts(bool value)
+{
+    if (!value) return;
+    input_seen_ms = now_ms();
+    accepts = true;
+}
+void pad_reset(void) { accepts = false; }
+bool pad_accepts(void) { return accepts && (uint32_t)(now_ms() - input_seen_ms) < ACCEPT_HOLD_MS; }
 
 void pad_update(const VPADStatus *st, bool active)
 {
@@ -81,7 +92,7 @@ static int pad_main(int argc, void *argv)
     while (running) {
         OSSleepTicks(OSMillisecondsToTicks(8));
         OSLockMutex(&lock);
-        bool on = cur_active && accepts;
+        bool on = cur_active && pad_accepts();
         sft_make_pad(msg, on, on ? cur_buttons : 0, cur_lx, cur_ly, cur_rx, cur_ry);
         OSUnlockMutex(&lock);
         if (!on) {

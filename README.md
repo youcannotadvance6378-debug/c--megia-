@@ -1,4 +1,4 @@
-# Frame Tap U 0.5.1 (experimental, solo video)
+# Frame Tap U 0.5.2 (experimental, solo video)
 
 Homebrew para Wii U (Aroma) que muestra en el televisor y el GamePad el video de una
 Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
@@ -6,6 +6,10 @@ Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-fram
 **Estado:** la 0.1 compilo con GitHub Actions y mostro video en consolas reales, con un
 retraso de unos 0,8 s al salir de un juego. **La 0.2 todavia no se ha compilado para
 Wii U ni probado en consola.** En PC se probaron el receptor de red y la cola.
+
+## Cambios en la 0.5.2
+- **Corregido el parpadeo del mando** (la Switch lo conectaba y desconectaba sin parar): la app tomaba el aviso "acepto mando"
+  de cada paquete por separado y lo perdia cuando llegaba un paquete sin ese bit. Ahora aguanta 3 s sin nuevas cabeceras con el bit.
 
 ## Cambios en la 0.5.1
 - **Corregido:** la 0.5 nunca detectaba que la Switch aceptaba mando (el receptor descartaba el bit 128 de las cabeceras
