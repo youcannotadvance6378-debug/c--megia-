@@ -1,4 +1,4 @@
-# Frame Tap U 0.4 (experimental, solo video)
+# Frame Tap U 0.4.1 (experimental, solo video)
 
 Homebrew para Wii U (Aroma) que muestra en el televisor y el GamePad el video de una
 Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
@@ -6,6 +6,11 @@ Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-fram
 **Estado:** la 0.1 compilo con GitHub Actions y mostro video en consolas reales, con un
 retraso de unos 0,8 s al salir de un juego. **La 0.2 todavia no se ha compilado para
 Wii U ni probado en consola.** En PC se probaron el receptor de red y la cola.
+
+## Cambios en la 0.4.1
+- Audio mas estable: en la 0.4 el sonido se pausaba y se vaciaba la cola decenas de veces por sesion (medido en el CSV).
+  Ahora no se pausa al quedarse sin datos, acumula 100 ms antes de empezar, y si se atrasa mas de 250 ms salta un solo paquete.
+  En el CSV, `audio_vacios` es solo informativo.
 
 ## Cambios en la 0.4
 - **Audio** de la Switch (PCM 48 kHz estereo; en la Switch debe estar activo "Game audio"). Se reproduce con SDL2.

@@ -6,8 +6,8 @@
 
 #define RATE        48000
 #define BYTES_MS    (RATE / 1000 * 4)          /* s16 estereo: 4 bytes por muestra */
-#define START_MS    60                         /* acumular esto antes de empezar a sonar */
-#define MAX_MS      160                        /* si se acumula mas, se descarta (retraso) */
+#define START_MS    100                        /* acumular esto antes de empezar a sonar */
+#define MAX_MS      250                        /* si se acumula mas, se descarta un paquete (retraso) */
 
 static SDL_AudioDeviceID dev;
 static bool available, playing;
@@ -59,15 +59,10 @@ void audio_feed(const uint8_t *pcm, uint32_t length, uint32_t rate, uint32_t cha
     if (!available || !enabled || rate != RATE || channels != 2 || length == 0) return;
 
     uint32_t queued = SDL_GetQueuedAudioSize(dev);
-    if (playing && queued == 0) {            /* se vacio: volver a acumular antes de seguir */
-        SDL_PauseAudioDevice(dev, 1);
-        playing = false;
-        underruns++;
-    }
-    if (queued > MAX_MS * BYTES_MS) {        /* demasiado atrasado: tirar lo viejo */
-        SDL_ClearQueuedAudio(dev);
-        queued = 0;
+    if (playing && queued == 0) underruns++;   /* solo para el registro: no se pausa, el sonido sigue */
+    if (queued > MAX_MS * BYTES_MS) {          /* demasiado atrasado: saltar este paquete (~21 ms), no todo */
         resyncs++;
+        return;
     }
     if (SDL_QueueAudio(dev, pcm, length) != 0) return;
     if (!playing && queued + length >= START_MS * BYTES_MS) {

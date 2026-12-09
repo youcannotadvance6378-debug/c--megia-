@@ -25,7 +25,7 @@
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.4"
+#define VERSION     "0.4.1"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -289,7 +289,7 @@ static void meter_begin(bool sd)
     config_path(path, sizeof(path), "/stats.csv");
     csv = fopen(path, "a");
     if (csv)
-        fprintf(csv, "# 0.4 red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
+        fprintf(csv, "# 0.4.1 red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
                      "decod_ms,decod_max_ms,espera_cola_pct,switch_ms,switch_max_ms,keyframes_pedidos,"
                      "rcvbuf,opciones_rechazadas,ancho,alto,opciones_rechazadas_nombres,audio_cola_ms,audio_vacios,audio_resync\n", net_mode_name(net_mode));
 }
@@ -315,7 +315,7 @@ static bool meter_update(void)
     uint32_t aud_under = audio_take_underruns(), aud_resync = audio_take_resyncs();
 
     snprintf(meter_text, sizeof(meter_text),
-             "0.4 %ux%u red %s %dK rech %s\n"
+             "0.4.1 %ux%u red %s %dK rech %s\n"
              "%.1f Mbps  fps %.0f/%.0f/%.0f  audio %s %d ms\n"
              "decod %.1f ms (max %.1f)  cola %.0f%%",
              (unsigned)cur_w, (unsigned)cur_h, net_mode_name(net_mode), net_rcvbuf() / 1024,
