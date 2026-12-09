@@ -22,7 +22,9 @@ static uint32_t le32(const uint8_t *p)
 sft_kind_t sft_parse_header(const uint8_t raw[SFT_HEADER_SIZE], sft_header_t *h)
 {
     if (memcmp(raw, "SFTR", 4) != 0 || le16(raw + 4) != 2) return SFT_BAD;
-    h->flags    = le16(raw + 6) & (uint16_t)~128;  /* 128: la consola acepta mando */
+    uint16_t raw_flags = le16(raw + 6);
+    h->input    = (raw_flags & SFT_F_INPUT) != 0;
+    h->flags    = raw_flags & (uint16_t)~SFT_F_INPUT;
     h->width    = le32(raw + 8);
     h->height   = le32(raw + 12);
     h->age_us   = le32(raw + 16);
@@ -134,7 +136,7 @@ int sft_send(int fd, const void *buf, size_t len)
 
 int sft_request_keyframe(int fd)
 {
-    return sft_send(fd, "SFTK", 4) == 0 ? 0 : -1;
+    return sft_send(fd, "SFTK", 4) < 0 ? -1 : 0;   /* socket lleno (1): se pierde esta peticion, se repite luego */
 }
 
 static void put32(uint8_t *p, uint32_t v)

@@ -46,6 +46,10 @@ static int stick(float v)
     return (int)((v < 0 ? -a : a) * 32767.0f);
 }
 
+static volatile bool enabled = true;
+void pad_set_enabled(bool on) { enabled = on; }
+bool pad_enabled(void) { return enabled; }
+
 void pad_set_accepts(bool value) { accepts = value; }
 bool pad_accepts(void) { return accepts; }
 

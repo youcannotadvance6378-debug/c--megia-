@@ -5,6 +5,8 @@
 
 void pad_set_accepts(bool accepts);   /* la consola dice si acepta mando (flag 128 de sus cabeceras) */
 bool pad_accepts(void);
+void pad_set_enabled(bool on);        /* opcion del usuario, antes de conectar */
+bool pad_enabled(void);
 /* Estado del GamePad en cada vuelta del bucle principal. active = los botones van a la Switch. */
 void pad_update(const VPADStatus *st, bool active);
 bool pad_start(int fd);               /* arranca el hilo de envio para esta conexion */

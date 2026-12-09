@@ -22,7 +22,8 @@
 typedef enum { SFT_BAD = -1, SFT_EMPTY, SFT_VIDEO, SFT_AUDIO, SFT_STATUS } sft_kind_t;
 
 typedef struct {
-    uint16_t flags;
+    uint16_t flags;           /* sin el bit 128 */
+    bool input;               /* la consola acepta mando (bit 128; tambien lo llevan los paquetes vacios) */
     uint32_t width, height;   /* en audio: frecuencia y canales */
     uint32_t age_us;          /* video: antiguedad del cuadro en la Switch al enviarlo */
     uint32_t length;          /* bytes que siguen a la cabecera */

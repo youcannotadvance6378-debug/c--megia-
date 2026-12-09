@@ -26,7 +26,7 @@
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.5"
+#define VERSION     "0.5.1"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -120,11 +120,11 @@ static const char *receive_loop(int fd, slot_t **held)
         }
 
         sft_header_t h;
-        if (sft_read(fd, raw, sizeof(raw), true, &stop_flag)) return "Se perdio la conexion";
+        if (sft_read(fd, raw, sizeof(raw), true, &stop_flag)) return stop_flag ? "Desconectado" : "Se perdio la conexion";
         sft_kind_t kind = sft_parse_header(raw, &h);
         if (kind == SFT_BAD) return "Paquete no valido o demasiado grande.\nUsa 720p en la Switch.";
+        pad_set_accepts(h.input);
         if (kind == SFT_EMPTY) continue;
-        pad_set_accepts((h.flags & SFT_F_INPUT) != 0);
 
         if (!*held) {
             OSTime t0 = OSGetTime();
@@ -133,7 +133,7 @@ static const char *receive_loop(int fd, slot_t **held)
             STAT(stats.queue_wait_us += us);
         }
         slot_t *s = *held;
-        if (sft_read(fd, s->data, h.length, false, &stop_flag)) return "Se perdio la conexion";
+        if (sft_read(fd, s->data, h.length, false, &stop_flag)) return stop_flag ? "Desconectado" : "Se perdio la conexion";
 
         if (kind == SFT_AUDIO) {
             STAT(stats.audio_bytes += h.length);
@@ -269,6 +269,27 @@ static void save_audio(void)
     fclose(f);
 }
 
+static void load_pad(void)
+{
+    char path[256];
+    config_path(path, sizeof(path), "/mando.txt");
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    int v;
+    if (fscanf(f, "%d", &v) == 1) pad_set_enabled(v != 0);
+    fclose(f);
+}
+
+static void save_pad(void)
+{
+    char path[256];
+    config_path(path, sizeof(path), "/mando.txt");
+    FILE *f = fopen(path, "w");
+    if (!f) return;
+    fprintf(f, "%d\n", pad_enabled() ? 1 : 0);
+    fclose(f);
+}
+
 static void save_mode(void)
 {
     char path[256];
@@ -295,7 +316,7 @@ static void meter_begin(bool sd)
     config_path(path, sizeof(path), "/stats.csv");
     csv = fopen(path, "a");
     if (csv)
-        fprintf(csv, "# 0.4.1 red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
+        fprintf(csv, "# " VERSION " red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
                      "decod_ms,decod_max_ms,espera_cola_pct,switch_ms,switch_max_ms,keyframes_pedidos,"
                      "rcvbuf,opciones_rechazadas,ancho,alto,opciones_rechazadas_nombres,audio_cola_ms,audio_vacios,audio_resync\n", net_mode_name(net_mode));
 }
@@ -321,13 +342,13 @@ static bool meter_update(void)
     uint32_t aud_under = audio_take_underruns(), aud_resync = audio_take_resyncs();
 
     snprintf(meter_text, sizeof(meter_text),
-             "0.4.1 %ux%u red %s %dK rech %s\n"
+             VERSION " %ux%u red %s %dK rech %s\n"
              "%.1f Mbps  fps %.0f/%.0f/%.0f  audio %s %d ms  mando %s\n"
              "decod %.1f ms (max %.1f)  cola %.0f%%",
              (unsigned)cur_w, (unsigned)cur_h, net_mode_name(net_mode), net_rcvbuf() / 1024,
              net_failed_names(), video,
              rx, dec, shown, !audio_available() ? "no hay" : audio_enabled() ? "si" : "no", aud_ms,
-             pad_accepts() ? (app_mode ? "app" : "SI") : "no", dec_ms, s.decode_us_max / 1000.0f, wait);
+             !pad_enabled() ? "off" : !pad_accepts() ? "Switch no" : app_mode ? "app" : "SI", dec_ms, s.decode_us_max / 1000.0f, wait);
     if (csv) {
         int t = (int)(since_us(meter_start) / 1000000);
         fprintf(csv, "%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%d,%d,%u,%u,%s,%d,%u,%u\n", t, video, audio,
@@ -379,8 +400,9 @@ static void draw_menu(int selected, bool streaming)
     Font_Print(80, 480, streaming ? "B: desconectar   X: medidor   Y: audio"
         : "Cruceta izq/der: elegir   arriba/abajo: +1/-1\nL/R: -10/+10   A: conectar   HOME: salir");
     if (!streaming) {
-        snprintf(line, sizeof(line), "Y: red %s     -: audio %s", net_mode_name(net_mode),
-                 !audio_available() ? "(no disponible)" : audio_enabled() ? "si" : "no");
+        snprintf(line, sizeof(line), "Y: red %s     -: audio %s     +: mando %s", net_mode_name(net_mode),
+                 !audio_available() ? "(no disponible)" : audio_enabled() ? "si" : "no",
+                 pad_enabled() ? "si" : "no");
         Font_Print(80, 610, line);
     }
     Font_SetColor(120, 255, 120, 255);
@@ -399,7 +421,7 @@ int main(void)
     WHBLogPrintf("audio: %d", audio_rc);
 
     bool sd = WHBMountSdCard();
-    if (sd) { load_ip(); load_mode(); load_audio(); }
+    if (sd) { load_ip(); load_mode(); load_audio(); load_pad(); }
 
     thread_stack = memalign(16, STACK_SIZE);
     decoder_stack = memalign(16, STACK_SIZE);
@@ -442,9 +464,9 @@ int main(void)
                         meter_dirty = true;
                     }
                 } else chord_start = 0, chord_done = false;
-                pad_update(&pad, pad_accepts() && !app_mode);
+                pad_update(&pad, pad_enabled() && pad_accepts() && !app_mode);
             }
-            if (!(pad_accepts() && !app_mode)) {      /* si los botones van a la Switch, aqui no se usan */
+            if (!(pad_enabled() && pad_accepts() && !app_mode)) {      /* si los botones van a la Switch, aqui no se usan */
                 if (down & VPAD_BUTTON_B) stop_flag = true;
                 if (down & VPAD_BUTTON_X) { show_meter = !show_meter; meter_dirty = true; }
                 if (down & VPAD_BUTTON_Y) { audio_set_enabled(!audio_enabled()); if (sd) save_audio(); meter_dirty = true; }
@@ -473,6 +495,7 @@ int main(void)
                 redraw = true;
             }
             if (down & VPAD_BUTTON_MINUS) { audio_set_enabled(!audio_enabled()); if (sd) save_audio(); redraw = true; }
+            if (down & VPAD_BUTTON_PLUS) { pad_set_enabled(!pad_enabled()); if (sd) save_pad(); redraw = true; }
             if (down & VPAD_BUTTON_A) {
                 if (sd) { save_ip(); save_mode(); }
                 streaming = start_stream();
