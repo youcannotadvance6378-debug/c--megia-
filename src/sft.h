@@ -17,6 +17,7 @@
 #define SFT_F_KEY    4
 #define SFT_F_AUDIO  8
 #define SFT_F_STATUS 16
+#define SFT_F_INPUT  128   /* la consola acepta un mando del visor ("Controls from the viewer") */
 
 typedef enum { SFT_BAD = -1, SFT_EMPTY, SFT_VIDEO, SFT_AUDIO, SFT_STATUS } sft_kind_t;
 
@@ -40,4 +41,8 @@ int  sft_connect(const char *ip, int port, int timeout_ms, const volatile bool *
  * al primer byte (la consola calla si no hay juego); despues, 5 s sin datos es error. */
 int  sft_read(int fd, uint8_t *buf, size_t len, bool idle_ok, const volatile bool *stop);
 int  sft_request_keyframe(int fd);
+/* Envia bytes (varios hilos pueden llamar). 0 = enviado; 1 = el socket estaba lleno (no se envio nada); -1 = error. */
+int  sft_send(int fd, const void *buf, size_t len);
+/* Mensaje "SFTI" de 32 bytes: on = hay mando (0 = soltar); botones como HidNpadButton; sticks -32767..32767, arriba = +y. */
+void sft_make_pad(uint8_t out[32], bool on, uint64_t buttons, int lx, int ly, int rx, int ry);
 void sft_close(int fd);

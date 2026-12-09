@@ -20,12 +20,13 @@
 #include "audio.h"
 #include "font.h"
 #include "net.h"
+#include "pad.h"
 #include "queue.h"
 #include "sft.h"
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.4.1"
+#define VERSION     "0.5"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -38,6 +39,7 @@ static queue_t queue;
 static OSThread decoder_thread;
 static uint8_t *decoder_stack;
 static volatile bool want_key, decoder_failed;
+static bool app_mode;      /* true: los botones son de la app; false: van a la Switch si ella lo acepta */
 static OSMutex stats_lock;
 static volatile uint32_t cur_w, cur_h;   /* ultima resolucion recibida */
 static stats_t stats;
@@ -122,6 +124,7 @@ static const char *receive_loop(int fd, slot_t **held)
         sft_kind_t kind = sft_parse_header(raw, &h);
         if (kind == SFT_BAD) return "Paquete no valido o demasiado grande.\nUsa 720p en la Switch.";
         if (kind == SFT_EMPTY) continue;
+        pad_set_accepts((h.flags & SFT_F_INPUT) != 0);
 
         if (!*held) {
             OSTime t0 = OSGetTime();
@@ -176,7 +179,10 @@ static int stream_thread(int argc, void *argv)
         } else {
             set_status("Conectado. Abre un juego en la Switch.");
             slot_t *held = NULL;
+            pad_set_accepts(false);
+            pad_start(fd);
             const char *why = receive_loop(fd, &held);
+            pad_stop();
             if (!held) held = queue_write_begin(&queue);
             held->kind = ITEM_END;
             queue_write_end(&queue);
@@ -316,11 +322,12 @@ static bool meter_update(void)
 
     snprintf(meter_text, sizeof(meter_text),
              "0.4.1 %ux%u red %s %dK rech %s\n"
-             "%.1f Mbps  fps %.0f/%.0f/%.0f  audio %s %d ms\n"
+             "%.1f Mbps  fps %.0f/%.0f/%.0f  audio %s %d ms  mando %s\n"
              "decod %.1f ms (max %.1f)  cola %.0f%%",
              (unsigned)cur_w, (unsigned)cur_h, net_mode_name(net_mode), net_rcvbuf() / 1024,
              net_failed_names(), video,
-             rx, dec, shown, !audio_available() ? "no hay" : audio_enabled() ? "si" : "no", aud_ms, dec_ms, s.decode_us_max / 1000.0f, wait);
+             rx, dec, shown, !audio_available() ? "no hay" : audio_enabled() ? "si" : "no", aud_ms,
+             pad_accepts() ? (app_mode ? "app" : "SI") : "no", dec_ms, s.decode_us_max / 1000.0f, wait);
     if (csv) {
         int t = (int)(since_us(meter_start) / 1000000);
         fprintf(csv, "%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%d,%d,%u,%u,%s,%d,%u,%u\n", t, video, audio,
@@ -369,7 +376,7 @@ static void draw_menu(int selected, bool streaming)
     Font_Print(80, 330, line);
 
     Font_SetSize(45);
-    Font_Print(80, 480, streaming ? "B: desconectar   X: medidor   -: audio"
+    Font_Print(80, 480, streaming ? "B: desconectar   X: medidor   Y: audio"
         : "Cruceta izq/der: elegir   arriba/abajo: +1/-1\nL/R: -10/+10   A: conectar   HOME: salir");
     if (!streaming) {
         snprintf(line, sizeof(line), "Y: red %s     -: audio %s", net_mode_name(net_mode),
@@ -412,21 +419,40 @@ int main(void)
     int selected = 3;
     bool streaming = false, redraw = true;
     bool show_meter = true, meter_dirty = false, on_video = false;
+    OSTime chord_start = 0;
+    bool chord_done = false;
     uint32_t seen_version = 0;
 
     while (WHBProcIsRunning()) {
         VPADStatus pad;
         VPADReadError err;
         uint32_t down = 0;
-        if (VPADRead(VPAD_CHAN_0, &pad, 1, &err) == 1 && err == VPAD_READ_SUCCESS) down = pad.trigger;
+        bool got_pad = false;
+        if (VPADRead(VPAD_CHAN_0, &pad, 1, &err) == 1 && err == VPAD_READ_SUCCESS) { down = pad.trigger; got_pad = true; }
 
         if (streaming) {
-            if (down & VPAD_BUTTON_B) stop_flag = true;
-            if (down & VPAD_BUTTON_X) { show_meter = !show_meter; meter_dirty = true; }
-            if (down & VPAD_BUTTON_MINUS) { audio_set_enabled(!audio_enabled()); if (sd) save_audio(); meter_dirty = true; }
+            /* + y - a la vez, 1 s: cambia entre "mando" (los botones van a la Switch) y "app" */
+            if (got_pad) {
+                const uint32_t both = VPAD_BUTTON_PLUS | VPAD_BUTTON_MINUS;
+                if ((pad.hold & both) == both) {
+                    if (!chord_start) chord_start = OSGetTime();
+                    else if (!chord_done && OSTicksToMilliseconds(OSGetTime() - chord_start) >= 1000) {
+                        app_mode = !app_mode;
+                        chord_done = true;
+                        meter_dirty = true;
+                    }
+                } else chord_start = 0, chord_done = false;
+                pad_update(&pad, pad_accepts() && !app_mode);
+            }
+            if (!(pad_accepts() && !app_mode)) {      /* si los botones van a la Switch, aqui no se usan */
+                if (down & VPAD_BUTTON_B) stop_flag = true;
+                if (down & VPAD_BUTTON_X) { show_meter = !show_meter; meter_dirty = true; }
+                if (down & VPAD_BUTTON_Y) { audio_set_enabled(!audio_enabled()); if (sd) save_audio(); meter_dirty = true; }
+            }
             if (thread_done) {
                 OSJoinThread(&thread, NULL);
                 streaming = false;
+                app_mode = false;
                 redraw = true;
                 meter_end();
                 if (dim_was) IMEnableDim();

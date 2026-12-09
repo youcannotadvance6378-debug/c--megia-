@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdatomic.h>
 #include <netinet/in.h>
 #include <string.h>
 #include <sys/select.h>
@@ -107,9 +108,52 @@ int sft_read(int fd, uint8_t *buf, size_t len, bool idle_ok, const volatile bool
     return 0;
 }
 
+static atomic_flag send_lock = ATOMIC_FLAG_INIT;
+
+int sft_send(int fd, const void *buf, size_t len)
+{
+    while (atomic_flag_test_and_set(&send_lock)) { }
+    const uint8_t *p = buf;
+    size_t done = 0;
+    int result = 0;
+    for (int tries = 0; done < len; ) {
+        ssize_t n = send(fd, p + done, len - done, 0);
+        if (n > 0) { done += (size_t)n; continue; }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+            if (done == 0) { result = 1; break; }       /* nada enviado: se puede descartar */
+            if (++tries > 50) { result = -1; break; }   /* mitad de un mensaje: hay que terminarlo */
+            wait_fd(fd, true);
+            continue;
+        }
+        result = -1;
+        break;
+    }
+    atomic_flag_clear(&send_lock);
+    return result;
+}
+
 int sft_request_keyframe(int fd)
 {
-    return send(fd, "SFTK", 4, 0) == 4 ? 0 : -1;
+    return sft_send(fd, "SFTK", 4) == 0 ? 0 : -1;
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+static int32_t clamp_stick(int v) { return v < -32767 ? -32767 : v > 32767 ? 32767 : v; }
+
+void sft_make_pad(uint8_t out[32], bool on, uint64_t buttons, int lx, int ly, int rx, int ry)
+{
+    out[0] = 'S'; out[1] = 'F'; out[2] = 'T'; out[3] = 'I';
+    put32(out + 4, on ? 1u : 0u);
+    put32(out + 8, (uint32_t)buttons);
+    put32(out + 12, (uint32_t)(buttons >> 32));
+    put32(out + 16, (uint32_t)clamp_stick(lx));
+    put32(out + 20, (uint32_t)clamp_stick(ly));
+    put32(out + 24, (uint32_t)clamp_stick(rx));
+    put32(out + 28, (uint32_t)clamp_stick(ry));
 }
 
 void sft_close(int fd) { if (fd >= 0) close(fd); }
