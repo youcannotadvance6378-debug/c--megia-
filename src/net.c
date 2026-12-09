@@ -4,7 +4,9 @@
 #include "net.h"
 
 #include <malloc.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
 
 #include <coreinit/thread.h>
@@ -17,6 +19,7 @@
 static OSThread memory_thread;
 static int memory_ready;
 static volatile int rcvbuf_seen, failed;
+static char failed_names[48] = "-";
 
 /* somemopt no vuelve mientras la red usa la memoria: necesita su propio hilo */
 static int memory_main(int argc, void *argv)
@@ -50,25 +53,31 @@ void net_init(void)
 
 const char *net_mode_name(int mode)
 {
-    static const char *names[NET_MODES] = { "basica (como 0.1)", "mejorada 128K", "mejorada 512K" };
+    static const char *names[NET_MODES] = { "basica (como 0.1)", "mejorada 128K", "mejorada 512K", "mejorada 64K" };
     return (mode >= 0 && mode < NET_MODES) ? names[mode] : "?";
 }
 
-static void set_int(int fd, int option, int value)
+static void set_int(int fd, int option, int value, const char *name)
 {
-    if (setsockopt(fd, SOL_SOCKET, option, &value, sizeof(value)) != 0) failed++;
+    if (setsockopt(fd, SOL_SOCKET, option, &value, sizeof(value)) == 0) return;
+    size_t n = strlen(failed_names);
+    if (failed == 0) n = 0;
+    snprintf(failed_names + n, sizeof(failed_names) - n, "%s%s", n ? "+" : "", name);
+    failed++;
 }
 
 void net_tune(int fd, void *ctx)
 {
     int mode = *(const int *)ctx;
     failed = 0;
+    strcpy(failed_names, "-");
     if (mode != NET_BASIC) {
-        set_int(fd, SO_WINSCALE, 1);
-        set_int(fd, SO_TCPSACK, 1);
-        if (memory_ready) set_int(fd, SO_RUSRBUF, 1);
+        set_int(fd, SO_WINSCALE, 1, "WINSCALE");
+        set_int(fd, SO_TCPSACK, 1, "SACK");
+        if (memory_ready) set_int(fd, SO_RUSRBUF, 1, "RUSRBUF");
     }
-    set_int(fd, SO_RCVBUF, (mode == NET_512K ? 512 : 128) * 1024);
+    int kb = mode == NET_512K ? 512 : mode == NET_64K ? 64 : 128;
+    set_int(fd, SO_RCVBUF, kb * 1024, "RCVBUF");
 
     int got = 0;
     socklen_t len = sizeof(got);
@@ -77,3 +86,4 @@ void net_tune(int fd, void *ctx)
 
 int net_rcvbuf(void) { return rcvbuf_seen; }
 int net_failed_options(void) { return failed; }
+const char *net_failed_names(void) { return failed_names; }

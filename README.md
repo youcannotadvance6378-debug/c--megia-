@@ -1,10 +1,46 @@
-# Frame Tap U 0.1 (experimental, solo video)
+# Frame Tap U 0.3 (experimental, solo video)
 
 Homebrew para Wii U (Aroma) que muestra en el televisor y el GamePad el video de una
 Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
 
-**Estado: todavia no se ha compilado con devkitPro ni probado en una Wii U.**
-Solo el receptor de red (`src/sft.c`) se probo en PC, contra una Switch simulada.
+**Estado:** la 0.1 compilo con GitHub Actions y mostro video en consolas reales, con un
+retraso de unos 0,8 s al salir de un juego. **La 0.2 todavia no se ha compilado para
+Wii U ni probado en consola.** En PC se probaron el receptor de red y la cola.
+
+## Cambios en la 0.3
+- El medidor y el CSV guardan la **resolucion** recibida y el **nombre** de cada opcion de red rechazada.
+- Nuevo modo de red **64K** (Y lo alterna; red.txt = 3).
+- Medidor mas pequeno (3 lineas cortas) para tapar menos imagen.
+- La 0.3 todavia no se ha compilado para la consola: se comprueba con GitHub Actions.
+
+## Cambios en la 0.2
+
+- Recepcion y decodificacion en hilos separados, con una cola muy corta.
+- Tres modos de red, con **Y** en el menu: `basica (como 0.1)` (mismas opciones de
+  socket que la 0.1), `mejorada 128K` (inicial) y `mejorada 512K`. Las mejoradas usan
+  memoria extra de red y opciones TCP, como hace Moonlight.
+- Medidor en pantalla (**X** lo oculta) y registro en `sd:/wiiu/apps/frametap/stats.csv`
+  (cada sesion se agrega al final).
+
+### El medidor
+
+| Campo | Significado |
+|---|---|
+| video / audio Mbps | datos recibidos por segundo |
+| llegan / decod / vistos | cuadros por segundo recibidos, decodificados y dibujados |
+| decod ms | tiempo por cuadro (a 60 fps hay 16,7 ms) |
+| cola llena % | tiempo en que la red espero porque no habia hueco para el video |
+| en Switch ms | antiguedad del cuadro en la Switch al enviarlo (no es el retraso total) |
+
+Pistas, no pruebas: **cola llena alta** y decod cerca de 16 ms o mas apuntan a la
+decodificacion; **cola llena casi 0** y pocos cuadros mientras sube "en Switch" apuntan
+a la red o al envio. "llegan" menor que 60 tambien es normal si el juego va a 30 fps.
+
+### Como comparar
+
+La misma escena, 720p Low, 30 a 60 s por modo; **B** para desconectar, **Y** para cambiar
+de modo y **A** para volver a conectar. El modo basico ya incluye los hilos separados:
+para comparar con la 0.1 completa, usa el `.wuhb` antiguo.
 
 ## Compilar
 
@@ -33,7 +69,7 @@ Si falla, copia el primer error completo.
 
 **B** desconecta. **HOME** sale. La IP se guarda en `sd:/wiiu/apps/frametap/ip.txt`.
 
-## Limitaciones de la 0.1
+## Limitaciones
 
 - Sin audio (se recibe y se descarta) y sin control de la Switch.
 - Sin busqueda automatica ni reconexion automatica.
@@ -53,10 +89,11 @@ Si falla, copia el primer error completo.
 ## Pruebas en PC
 
     python3 tests/test_sft.py
+    cc -pthread tests/queue_test.c src/queue.c -o /tmp/queue_test && /tmp/queue_test
 
 ## Licencia
 
 GPL-3.0-or-later (ver `LICENSE`). `src/font.c`, `src/font.h` y `src/shaders/` vienen de
 [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu); `src/video.c` se basa
-en su decodificador y renderizado. El receptor de red es codigo propio y no incluye
+en su decodificador y renderizado, y `src/net.c` en su configuracion de red. El receptor de red es codigo propio y no incluye
 codigo de Switch Frame Tap.

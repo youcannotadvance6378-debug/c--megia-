@@ -24,7 +24,7 @@
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.2"
+#define VERSION     "0.3"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -38,6 +38,7 @@ static OSThread decoder_thread;
 static uint8_t *decoder_stack;
 static volatile bool want_key, decoder_failed;
 static OSMutex stats_lock;
+static volatile uint32_t cur_w, cur_h;   /* ultima resolucion recibida */
 static stats_t stats;
 
 static OSMutex status_lock;
@@ -134,6 +135,7 @@ static const char *receive_loop(int fd, slot_t **held)
             STAT(stats.audio_bytes += h.length);
             continue;
         }
+        if (kind == SFT_VIDEO) { cur_w = h.width; cur_h = h.height; }
         if (kind == SFT_VIDEO)
             STAT(stats.video_bytes += h.length; stats.received++; stats.age_us_sum += h.age_us;
                  if (h.age_us > stats.age_us_max) stats.age_us_max = h.age_us);
@@ -262,9 +264,9 @@ static void meter_begin(bool sd)
     config_path(path, sizeof(path), "/stats.csv");
     csv = fopen(path, "a");
     if (csv)
-        fprintf(csv, "# 0.2 red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
+        fprintf(csv, "# 0.3 red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
                      "decod_ms,decod_max_ms,espera_cola_pct,switch_ms,switch_max_ms,keyframes_pedidos,"
-                     "rcvbuf,opciones_rechazadas\n", net_mode_name(net_mode));
+                     "rcvbuf,opciones_rechazadas,ancho,alto,opciones_rechazadas_nombres\n", net_mode_name(net_mode));
 }
 
 /* true cuando hay texto nuevo */
@@ -286,17 +288,18 @@ static bool meter_update(void)
     shown_count = 0;
 
     snprintf(meter_text, sizeof(meter_text),
-             "0.2  red %s  (bufer %d K, rechazadas %d)\n"
-             "video %.1f Mbps  audio %.1f   fps: llegan %.0f  decod %.0f  vistos %.0f\n"
-             "decod %.1f ms (max %.1f)  cola llena %.0f%%  en Switch %.0f ms (max %.0f)",
-             net_mode_name(net_mode), net_rcvbuf() / 1024, net_failed_options(),
-             video, audio, rx, dec, shown, dec_ms, s.decode_us_max / 1000.0f, wait,
-             age, s.age_us_max / 1000.0f);
+             "0.3 %ux%u red %s %dK rech %s\n"
+             "%.1f Mbps  fps %.0f/%.0f/%.0f\n"
+             "decod %.1f ms (max %.1f)  cola %.0f%%",
+             (unsigned)cur_w, (unsigned)cur_h, net_mode_name(net_mode), net_rcvbuf() / 1024,
+             net_failed_names(), video,
+             rx, dec, shown, dec_ms, s.decode_us_max / 1000.0f, wait);
     if (csv) {
         int t = (int)(since_us(meter_start) / 1000000);
-        fprintf(csv, "%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%d,%d\n", t, video, audio,
+        fprintf(csv, "%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%d,%d,%u,%u,%s\n", t, video, audio,
                 rx, dec, shown, dec_ms, s.decode_us_max / 1000.0f, wait, age, s.age_us_max / 1000.0f,
-                (unsigned)s.key_requests, net_rcvbuf(), net_failed_options());
+                (unsigned)s.key_requests, net_rcvbuf(), net_failed_options(),
+                (unsigned)cur_w, (unsigned)cur_h, net_failed_names());
         fflush(csv);
     }
     return true;
@@ -313,7 +316,7 @@ static void paint_overlay(void) { Font_Draw(); }
 static void paint_meter(void)
 {
     Font_Clear();
-    Font_SetSize(34);
+    Font_SetSize(26);
     Font_SetColor(255, 255, 0, 255);
     Font_Print(40, 60, meter_text);
 }
