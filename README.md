@@ -1,4 +1,4 @@
-# Frame Tap U 0.3 (experimental, solo video)
+# Frame Tap U 0.4 (experimental, solo video)
 
 Homebrew para Wii U (Aroma) que muestra en el televisor y el GamePad el video de una
 Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
@@ -6,6 +6,13 @@ Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-fram
 **Estado:** la 0.1 compilo con GitHub Actions y mostro video en consolas reales, con un
 retraso de unos 0,8 s al salir de un juego. **La 0.2 todavia no se ha compilado para
 Wii U ni probado en consola.** En PC se probaron el receptor de red y la cola.
+
+## Cambios en la 0.4
+- **Audio** de la Switch (PCM 48 kHz estereo; en la Switch debe estar activo "Game audio"). Se reproduce con SDL2.
+  Boton **-** activa/desactiva el sonido (se guarda en audio.txt). Si el sonido va a tirones o con retraso, el
+  CSV trae `audio_cola_ms`, `audio_vacios` y `audio_resync`.
+- El modo de red por defecto es 512K; la tecla Y ya no pasa por 64K (peor en las pruebas).
+- **Compilar necesita** el paquete `wiiu-sdl2`. La 0.4 todavia no se ha compilado ni probado en la consola.
 
 ## Cambios en la 0.3
 - El medidor y el CSV guardan la **resolucion** recibida y el **nombre** de cada opcion de red rechazada.
@@ -53,7 +60,7 @@ Elige una forma. El resultado es `frametap.wuhb`.
 
 2. **GitHub Actions**: sube esta carpeta a un repositorio (incluida `.github`),
    abre Actions > build y descarga `frametap-wuhb`.
-3. **devkitPro instalado**: `dkp-pacman -S wiiu-dev ppc-freetype` y luego `make`.
+3. **devkitPro instalado**: `dkp-pacman -S wiiu-dev ppc-freetype wiiu-sdl2` y luego `make`.
 
 Si falla, copia el primer error completo.
 

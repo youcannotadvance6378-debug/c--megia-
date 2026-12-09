@@ -1,4 +1,4 @@
-# Frame Tap U - requiere devkitPro con: wiiu-dev ppc-freetype
+# Frame Tap U - requiere devkitPro con: wiiu-dev ppc-freetype wiiu-sdl2
 .SUFFIXES:
 
 ifeq ($(strip $(DEVKITPRO)),)
@@ -22,7 +22,7 @@ CFLAGS   := -std=gnu11 -O2 -Wall -ffunction-sections -fdata-sections $(MACHDEP) 
             $(INCLUDE) -D__WIIU__ -D__WUT__ -D_GNU_SOURCE
 ASFLAGS  := $(ARCH)
 LDFLAGS   = $(ARCH) $(RPXSPECS) -Wl,-Map,$(notdir $*.map)
-LIBS     := $(shell $(DEVKITPRO)/portlibs/wiiu/bin/powerpc-eabi-pkg-config --libs freetype2) -lwut -lm
+LIBS     := $(shell $(DEVKITPRO)/portlibs/wiiu/bin/powerpc-eabi-pkg-config --libs freetype2 sdl2) -lwut -lm
 LIBDIRS  := $(PORTLIBS) $(WUT_ROOT)
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))
@@ -36,7 +36,7 @@ export LD      := $(CC)
 export OFILES  := $(CFILES:.c=.o)
 export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
-                  -I$(DEVKITPRO)/portlibs/ppc/include/freetype2 -I$(CURDIR)/$(BUILD)
+                  -I$(DEVKITPRO)/portlibs/ppc/include/freetype2 -I$(DEVKITPRO)/portlibs/wiiu/include/SDL2 -I$(DEVKITPRO)/portlibs/ppc/include/SDL2 -I$(CURDIR)/$(BUILD)
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
 .PHONY: all $(BUILD) clean test

@@ -1,5 +1,5 @@
 /* Frame Tap U: muestra en la Wii U el video de una Switch con Switch Frame Tap.
- * Version 0.2: solo video, con medidor. SPDX-License-Identifier: GPL-3.0-or-later */
+ * Version 0.4: video y audio, con medidor. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +17,7 @@
 #include <whb/proc.h>
 #include <whb/sdcard.h>
 
+#include "audio.h"
 #include "font.h"
 #include "net.h"
 #include "queue.h"
@@ -24,11 +25,11 @@
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.3"
+#define VERSION     "0.4"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
-static int net_mode = NET_128K;
+static int net_mode = NET_512K;
 static char ip_text[16];
 static volatile bool stop_flag, thread_done;
 static OSThread thread;
@@ -131,8 +132,9 @@ static const char *receive_loop(int fd, slot_t **held)
         slot_t *s = *held;
         if (sft_read(fd, s->data, h.length, false, &stop_flag)) return "Se perdio la conexion";
 
-        if (kind == SFT_AUDIO) {                   /* se descarta en la 0.2 */
+        if (kind == SFT_AUDIO) {
             STAT(stats.audio_bytes += h.length);
+            audio_feed(s->data, h.length, h.width, h.height);   /* 48000 Hz, 2 canales */
             continue;
         }
         if (kind == SFT_VIDEO) { cur_w = h.width; cur_h = h.height; }
@@ -161,6 +163,7 @@ static int stream_thread(int argc, void *argv)
 {
     (void)argc; (void)argv;
     video_reset();
+    audio_start();
     set_status("Conectando...");
     int fd = sft_connect(ip_text, SFT_PORT, 5000, &stop_flag, net_tune, &net_mode);
     if (fd < 0) {
@@ -183,6 +186,7 @@ static int stream_thread(int argc, void *argv)
         }
         sft_close(fd);
     }
+    audio_stop();
     thread_done = true;
     return 0;
 }
@@ -238,6 +242,27 @@ static void load_mode(void)
     fclose(f);
 }
 
+static void load_audio(void)
+{
+    char path[256];
+    config_path(path, sizeof(path), "/audio.txt");
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    int v;
+    if (fscanf(f, "%d", &v) == 1) audio_set_enabled(v != 0);
+    fclose(f);
+}
+
+static void save_audio(void)
+{
+    char path[256];
+    config_path(path, sizeof(path), "/audio.txt");
+    FILE *f = fopen(path, "w");
+    if (!f) return;
+    fprintf(f, "%d\n", audio_enabled() ? 1 : 0);
+    fclose(f);
+}
+
 static void save_mode(void)
 {
     char path[256];
@@ -264,9 +289,9 @@ static void meter_begin(bool sd)
     config_path(path, sizeof(path), "/stats.csv");
     csv = fopen(path, "a");
     if (csv)
-        fprintf(csv, "# 0.3 red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
+        fprintf(csv, "# 0.4 red=%s\nsegundo,mbps_video,mbps_audio,recibidos,decodificados,mostrados,"
                      "decod_ms,decod_max_ms,espera_cola_pct,switch_ms,switch_max_ms,keyframes_pedidos,"
-                     "rcvbuf,opciones_rechazadas,ancho,alto,opciones_rechazadas_nombres\n", net_mode_name(net_mode));
+                     "rcvbuf,opciones_rechazadas,ancho,alto,opciones_rechazadas_nombres,audio_cola_ms,audio_vacios,audio_resync\n", net_mode_name(net_mode));
 }
 
 /* true cuando hay texto nuevo */
@@ -286,20 +311,23 @@ static bool meter_update(void)
     float wait = 100.0f * s.queue_wait_us / us;
     float age = s.received ? s.age_us_sum / 1000.0f / s.received : 0;
     shown_count = 0;
+    int aud_ms = audio_queued_ms();
+    uint32_t aud_under = audio_take_underruns(), aud_resync = audio_take_resyncs();
 
     snprintf(meter_text, sizeof(meter_text),
-             "0.3 %ux%u red %s %dK rech %s\n"
-             "%.1f Mbps  fps %.0f/%.0f/%.0f\n"
+             "0.4 %ux%u red %s %dK rech %s\n"
+             "%.1f Mbps  fps %.0f/%.0f/%.0f  audio %s %d ms\n"
              "decod %.1f ms (max %.1f)  cola %.0f%%",
              (unsigned)cur_w, (unsigned)cur_h, net_mode_name(net_mode), net_rcvbuf() / 1024,
              net_failed_names(), video,
-             rx, dec, shown, dec_ms, s.decode_us_max / 1000.0f, wait);
+             rx, dec, shown, !audio_available() ? "no hay" : audio_enabled() ? "si" : "no", aud_ms, dec_ms, s.decode_us_max / 1000.0f, wait);
     if (csv) {
         int t = (int)(since_us(meter_start) / 1000000);
-        fprintf(csv, "%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%d,%d,%u,%u,%s\n", t, video, audio,
+        fprintf(csv, "%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%d,%d,%u,%u,%s,%d,%u,%u\n", t, video, audio,
                 rx, dec, shown, dec_ms, s.decode_us_max / 1000.0f, wait, age, s.age_us_max / 1000.0f,
                 (unsigned)s.key_requests, net_rcvbuf(), net_failed_options(),
-                (unsigned)cur_w, (unsigned)cur_h, net_failed_names());
+                (unsigned)cur_w, (unsigned)cur_h, net_failed_names(), aud_ms,
+                (unsigned)aud_under, (unsigned)aud_resync);
         fflush(csv);
     }
     return true;
@@ -331,7 +359,7 @@ static void draw_menu(int selected, bool streaming)
     Font_Clear();
     Font_SetColor(255, 255, 255, 255);
     Font_SetSize(60);
-    Font_Print(80, 120, "Frame Tap U " VERSION " (solo video)");
+    Font_Print(80, 120, "Frame Tap U " VERSION);
 
     int n = 0;
     for (int i = 0; i < 4; i++)
@@ -341,10 +369,11 @@ static void draw_menu(int selected, bool streaming)
     Font_Print(80, 330, line);
 
     Font_SetSize(45);
-    Font_Print(80, 480, streaming ? "B: desconectar   X: medidor"
+    Font_Print(80, 480, streaming ? "B: desconectar   X: medidor   -: audio"
         : "Cruceta izq/der: elegir   arriba/abajo: +1/-1\nL/R: -10/+10   A: conectar   HOME: salir");
     if (!streaming) {
-        snprintf(line, sizeof(line), "Y: red %s", net_mode_name(net_mode));
+        snprintf(line, sizeof(line), "Y: red %s     -: audio %s", net_mode_name(net_mode),
+                 !audio_available() ? "(no disponible)" : audio_enabled() ? "si" : "no");
         Font_Print(80, 610, line);
     }
     Font_SetColor(120, 255, 120, 255);
@@ -359,9 +388,11 @@ int main(void)
     OSInitMutex(&status_lock);
     OSInitMutex(&stats_lock);
     net_init();
+    int audio_rc = audio_init();
+    WHBLogPrintf("audio: %d", audio_rc);
 
     bool sd = WHBMountSdCard();
-    if (sd) { load_ip(); load_mode(); }
+    if (sd) { load_ip(); load_mode(); load_audio(); }
 
     thread_stack = memalign(16, STACK_SIZE);
     decoder_stack = memalign(16, STACK_SIZE);
@@ -392,6 +423,7 @@ int main(void)
         if (streaming) {
             if (down & VPAD_BUTTON_B) stop_flag = true;
             if (down & VPAD_BUTTON_X) { show_meter = !show_meter; meter_dirty = true; }
+            if (down & VPAD_BUTTON_MINUS) { audio_set_enabled(!audio_enabled()); if (sd) save_audio(); meter_dirty = true; }
             if (thread_done) {
                 OSJoinThread(&thread, NULL);
                 streaming = false;
@@ -409,7 +441,12 @@ int main(void)
             if (down & VPAD_BUTTON_R)    delta += 10;
             if (down & VPAD_BUTTON_L)    delta -= 10;
             if (delta) { ip[selected] = (ip[selected] + delta + 256) % 256; redraw = true; }
-            if (down & VPAD_BUTTON_Y) { net_mode = (net_mode + 1) % NET_MODES; redraw = true; }
+            if (down & VPAD_BUTTON_Y) {
+                net_mode = (net_mode + 1) % NET_MODES;
+                if (net_mode == NET_64K) net_mode = (net_mode + 1) % NET_MODES;   /* 64K: peor en las pruebas */
+                redraw = true;
+            }
+            if (down & VPAD_BUTTON_MINUS) { audio_set_enabled(!audio_enabled()); if (sd) save_audio(); redraw = true; }
             if (down & VPAD_BUTTON_A) {
                 if (sd) { save_ip(); save_mode(); }
                 streaming = start_stream();
@@ -449,6 +486,7 @@ int main(void)
     if (apd_was) IMEnableAPD();
 
     Font_Deinit();
+    audio_shutdown();
     video_shutdown();
     for (int i = 0; i < QUEUE_SLOTS; i++) free(queue.slot[i].data);
     free(decoder_stack);
