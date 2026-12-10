@@ -8,7 +8,7 @@ endif
 TOPDIR ?= $(CURDIR)
 
 # Al cambiar de version: tambien VERSION en src/main.c y `python3 tools/make_icon.py <version>`
-APP_VERSION   := 0.5.5
+APP_VERSION   := 0.5.6
 APP_NAME      := Frame Tap U $(APP_VERSION)
 APP_SHORTNAME := Frame Tap U $(APP_VERSION)
 APP_ICON      := $(TOPDIR)/icon.png

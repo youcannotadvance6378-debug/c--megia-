@@ -29,7 +29,7 @@ void trace(const char *what);
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.5.5"
+#define VERSION     "0.5.6"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -233,8 +233,6 @@ static int cleanup_main(int argc, void *argv)
     for (int i = 0; i < QUEUE_SLOTS; i++) free(queue.slot[i].data);
     free(decoder_stack);
     free(thread_stack);
-    trace("graficos");
-    WHBGfxShutdown();
     cleanup_done = true;
     return 0;
 }
@@ -633,6 +631,8 @@ int main(void)
             trace(cleanup_done ? "limpieza completa" : "limpieza colgada: se sigue sin ella");
         }
     }
+    trace("graficos");
+    WHBGfxShutdown();                                  /* el cierre normal de wut, en el hilo principal */
     trace("log udp");
     WHBLogUdpDeinit();
     trace("sd y proc (ultima linea)");
