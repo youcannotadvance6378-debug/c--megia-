@@ -7,6 +7,7 @@
 int  audio_init(void);                 /* una vez, al arrancar; 0 = bien. Sin audio la app sigue sola */
 void audio_shutdown(void);
 bool audio_available(void);
+bool audio_init_failed(void);         /* se intento y no funciono */
 void audio_set_enabled(bool on);
 bool audio_enabled(void);
 void audio_start(void);                /* al empezar una conexion */

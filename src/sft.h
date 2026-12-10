@@ -11,6 +11,7 @@
 #define SFT_MAX_VIDEO    (2u * 1024 * 1024)
 #define SFT_MAX_AUDIO    65536u
 #define SFT_MAX_STATUS   4096u
+#define SFT_MAX_SKIP     (16u * 1024 * 1024)   /* mas que esto ya se toma como desincronizacion */
 
 /* bits de 'flags' */
 #define SFT_F_VIDEO  2
@@ -19,7 +20,9 @@
 #define SFT_F_STATUS 16
 #define SFT_F_INPUT  128   /* la consola acepta un mando del visor ("Controls from the viewer") */
 
-typedef enum { SFT_BAD = -1, SFT_EMPTY, SFT_VIDEO, SFT_AUDIO, SFT_STATUS } sft_kind_t;
+/* SFT_SKIP: cabecera con magia y version correctas pero un contenido que no se entiende o que no cabe
+ * (video demasiado grande, audio enorme, medidas raras...): se descarta su carga y se sigue. SFT_BAD: perdida de sincronia. */
+typedef enum { SFT_BAD = -1, SFT_EMPTY, SFT_VIDEO, SFT_AUDIO, SFT_STATUS, SFT_SKIP } sft_kind_t;
 
 typedef struct {
     uint16_t flags;           /* sin el bit 128 */

@@ -14,8 +14,13 @@ static bool available, playing;
 static volatile bool enabled = true;
 static volatile uint32_t underruns, resyncs;
 
+static bool init_failed;
+bool audio_init_failed(void) { return init_failed; }
+
 int audio_init(void)
 {
+    if (available) return 0;
+    init_failed = true;
     SDL_SetMainReady();
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return -1;
     SDL_AudioSpec want, have;
@@ -27,6 +32,7 @@ int audio_init(void)
     dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);   /* sin cambios de formato */
     if (dev == 0) { SDL_QuitSubSystem(SDL_INIT_AUDIO); return -1; }
     available = true;
+    init_failed = false;
     return 0;
 }
 

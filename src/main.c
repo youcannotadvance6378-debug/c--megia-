@@ -1,6 +1,8 @@
 /* Frame Tap U: muestra en la Wii U el video de una Switch con Switch Frame Tap.
  * Version 0.4: video y audio, con medidor. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <malloc.h>
+#include <stdarg.h>
+static void ensure_audio(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +28,7 @@
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.5.2"
+#define VERSION     "0.5.3"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -103,6 +105,9 @@ static int decoder_main(int argc, void *argv)
 
 /* Cada paquete se recibe directamente en un hueco de la cola. Un hueco que no
  * se publica (audio, paquete vacio) se vuelve a usar: por eso se conserva. */
+static void config_path(char *out, size_t n, const char *file);
+static void log_header(const char *why, const uint8_t raw[SFT_HEADER_SIZE]);
+
 static const char *receive_loop(int fd, slot_t **held)
 {
     uint8_t raw[SFT_HEADER_SIZE];
@@ -122,7 +127,7 @@ static const char *receive_loop(int fd, slot_t **held)
         sft_header_t h;
         if (sft_read(fd, raw, sizeof(raw), true, &stop_flag)) return stop_flag ? "Desconectado" : "Se perdio la conexion";
         sft_kind_t kind = sft_parse_header(raw, &h);
-        if (kind == SFT_BAD) return "Paquete no valido o demasiado grande.\nUsa 720p en la Switch.";
+        if (kind == SFT_BAD) { log_header("BAD", raw); return "Paquete no valido (la cabecera queda en error.txt, en la SD)."; }
         pad_set_accepts(h.input);
         if (kind == SFT_EMPTY) continue;
 
@@ -133,6 +138,16 @@ static const char *receive_loop(int fd, slot_t **held)
             STAT(stats.queue_wait_us += us);
         }
         slot_t *s = *held;
+        if (kind == SFT_SKIP) {                      /* algo que no se entiende o no cabe: se descarta y se sigue */
+            log_header("SKIP", raw);
+            if (h.flags & SFT_F_VIDEO) want_key = true;
+            for (uint32_t left = h.length; left; ) {
+                uint32_t n = left > 65536 ? 65536 : left;
+                if (sft_read(fd, s->data, n, false, &stop_flag)) return stop_flag ? "Desconectado" : "Se perdio la conexion";
+                left -= n;
+            }
+            continue;
+        }
         if (sft_read(fd, s->data, h.length, false, &stop_flag)) return stop_flag ? "Desconectado" : "Se perdio la conexion";
 
         if (kind == SFT_AUDIO) {
@@ -202,6 +217,7 @@ static bool start_stream(void)
     snprintf(ip_text, sizeof(ip_text), "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
     stop_flag = thread_done = false;
     STAT(memset(&stats, 0, sizeof(stats)));
+    ensure_audio();
     return run_thread(&thread, stream_thread, thread_stack, OS_THREAD_ATTRIB_AFFINITY_CPU0);
 }
 
@@ -209,6 +225,46 @@ static void config_path(char *out, size_t n, const char *file)
 {
     snprintf(out, n, "%s/wiiu/apps/frametap%s", WHBGetSdCardMountPath(), file);
 }
+
+static bool g_sd;
+
+static void sd_log(const char *file, bool truncate, const char *fmt, ...)
+{
+    if (!g_sd) return;
+    char path[256];
+    config_path(path, sizeof(path), file);
+    FILE *f = fopen(path, truncate ? "w" : "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fclose(f);
+}
+
+static void log_header(const char *why, const uint8_t raw[SFT_HEADER_SIZE])
+{
+    static int count;
+    if (count++ >= 30) return;                       /* sin llenar la SD */
+    char hex[2 * SFT_HEADER_SIZE + 1];
+    for (int i = 0; i < SFT_HEADER_SIZE; i++) snprintf(hex + 2 * i, 3, "%02x", raw[i]);
+    sd_log("/error.txt", false, "%s %s t=%us %s\n", VERSION, why,
+           (unsigned)(OSTicksToMilliseconds(OSGetTime()) / 1000), hex);
+}
+
+/* Registro de la salida: si la consola se cuelga al cerrar, la ultima linea dice donde. */
+static void trace(const char *what)
+{
+    static bool first = true;
+    sd_log("/salida.txt", first, "%u %s\n", (unsigned)OSTicksToMilliseconds(OSGetTime()), what);
+    first = false;
+}
+
+static void ensure_audio(void)
+{
+    if (audio_enabled() && !audio_available() && !audio_init_failed()) audio_init();
+}
+
 
 static void load_ip(void)
 {
@@ -347,7 +403,7 @@ static bool meter_update(void)
              "decod %.1f ms (max %.1f)  cola %.0f%%",
              (unsigned)cur_w, (unsigned)cur_h, net_mode_name(net_mode), net_rcvbuf() / 1024,
              net_failed_names(), video,
-             rx, dec, shown, !audio_available() ? "no hay" : audio_enabled() ? "si" : "no", aud_ms,
+             rx, dec, shown, !audio_enabled() ? "no" : audio_available() ? "si" : "no hay", aud_ms,
              !pad_enabled() ? "off" : !pad_accepts() ? "Switch no" : app_mode ? "app" : "SI", dec_ms, s.decode_us_max / 1000.0f, wait);
     if (csv) {
         int t = (int)(since_us(meter_start) / 1000000);
@@ -401,7 +457,7 @@ static void draw_menu(int selected, bool streaming)
         : "Cruceta izq/der: elegir   arriba/abajo: +1/-1\nL/R: -10/+10   A: conectar   HOME: salir");
     if (!streaming) {
         snprintf(line, sizeof(line), "Y: red %s     -: audio %s     +: mando %s", net_mode_name(net_mode),
-                 !audio_available() ? "(no disponible)" : audio_enabled() ? "si" : "no",
+                 audio_init_failed() ? "(no disponible)" : audio_enabled() ? "si" : "no",
                  pad_enabled() ? "si" : "no");
         Font_Print(80, 610, line);
     }
@@ -417,10 +473,9 @@ int main(void)
     OSInitMutex(&status_lock);
     OSInitMutex(&stats_lock);
     net_init();
-    int audio_rc = audio_init();
-    WHBLogPrintf("audio: %d", audio_rc);
 
     bool sd = WHBMountSdCard();
+    g_sd = sd;
     if (sd) { load_ip(); load_mode(); load_audio(); load_pad(); }
 
     thread_stack = memalign(16, STACK_SIZE);
@@ -469,7 +524,7 @@ int main(void)
             if (!(pad_enabled() && pad_accepts() && !app_mode)) {      /* si los botones van a la Switch, aqui no se usan */
                 if (down & VPAD_BUTTON_B) stop_flag = true;
                 if (down & VPAD_BUTTON_X) { show_meter = !show_meter; meter_dirty = true; }
-                if (down & VPAD_BUTTON_Y) { audio_set_enabled(!audio_enabled()); if (sd) save_audio(); meter_dirty = true; }
+                if (down & VPAD_BUTTON_Y) { audio_set_enabled(!audio_enabled()); ensure_audio(); if (sd) save_audio(); meter_dirty = true; }
             }
             if (thread_done) {
                 OSJoinThread(&thread, NULL);
@@ -526,23 +581,32 @@ int main(void)
         }
     }
 
+    trace("salir: bucle terminado");
     if (streaming) {
         stop_flag = true;
         OSJoinThread(&thread, NULL);
+        trace("transmision detenida");
         meter_end();
     }
     if (dim_was) IMEnableDim();
     if (apd_was) IMEnableAPD();
 
+    trace("texto");
     Font_Deinit();
+    trace("audio");
     audio_shutdown();
+    trace("video");
     video_shutdown();
+    trace("memoria");
     for (int i = 0; i < QUEUE_SLOTS; i++) free(queue.slot[i].data);
     free(decoder_stack);
     free(thread_stack);
-    if (sd) WHBUnmountSdCard();
+    trace("graficos");
     WHBGfxShutdown();
+    trace("log udp");
     WHBLogUdpDeinit();
+    trace("sd y proc (ultima linea)");
+    if (sd) WHBUnmountSdCard();
     WHBProcShutdown();
     return 0;
 }

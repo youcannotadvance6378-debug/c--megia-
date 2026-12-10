@@ -1,4 +1,4 @@
-# Frame Tap U 0.5.2 (experimental, solo video)
+# Frame Tap U 0.5.3 (experimental, solo video)
 
 <img width="1344" height="756" alt="1796867020686" src="https://github.com/user-attachments/assets/6eec8b51-559f-4e5a-b78a-ff2df7adf459" />
 
@@ -9,6 +9,15 @@ Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-fram
 **Estado:** la 0.1 compilo con GitHub Actions y mostro video en consolas reales, con un
 retraso de unos 0,8 s al salir de un juego. **La 0.2 todavia no se ha compilado para
 Wii U ni probado en consola.** En PC se probaron el receptor de red y la cola.
+
+## Cambios en la 0.5.3
+- **"Paquete no valido":** ya no desconecta por un paquete que no se entiende o no cabe (audio enorme, video muy grande, medidas raras):
+  se descarta su contenido y se sigue (si era video, se pide un cuadro completo). Solo se desconecta si se pierde la sincronia.
+  Lo descartado y lo no valido quedan anotados, con los 32 bytes de la cabecera, en `sd:/wiiu/apps/frametap/error.txt`.
+- **Cuelgue al cerrar ("Menu de Wii U" sin llegar al menu):** la app anota cada paso de la salida en `salida.txt`
+  (se reescribe en cada cierre). Si se cuelga, la ultima linea dice en que paso se quedo.
+- El audio (SDL2) solo se inicia al conectar con el audio activado. Con el audio desactivado (boton - en el menu) la app
+  no toca SDL: sirve para comprobar si el cuelgue al cerrar tiene que ver con el audio.
 
 ## Cambios en la 0.5.2
 - **Corregido el parpadeo del mando** (la Switch lo conectaba y desconectaba sin parar): la app tomaba el aviso "acepto mando"

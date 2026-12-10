@@ -31,15 +31,16 @@ sft_kind_t sft_parse_header(const uint8_t raw[SFT_HEADER_SIZE], sft_header_t *h)
     h->length   = le32(raw + 20);
     h->sequence = le32(raw + 28);
 
+    if (h->length > SFT_MAX_SKIP) return SFT_BAD;
     if (h->flags == 0 && h->length == 0) return SFT_EMPTY;
     if (h->flags & SFT_F_STATUS)
-        return (h->length >= 8 && h->length <= SFT_MAX_STATUS) ? SFT_STATUS : SFT_BAD;
+        return (h->length >= 8 && h->length <= SFT_MAX_STATUS) ? SFT_STATUS : SFT_SKIP;
     if (h->flags & SFT_F_AUDIO)
-        return (h->length > 0 && h->length <= SFT_MAX_AUDIO) ? SFT_AUDIO : SFT_BAD;
-    if (!(h->flags & SFT_F_VIDEO)) return SFT_BAD;
-    if (h->width < 64 || h->width > 1920 || h->height < 64 || h->height > 1088) return SFT_BAD;
-    if ((h->width & 1) || (h->height & 1)) return SFT_BAD;
-    if (h->length == 0 || h->length > SFT_MAX_VIDEO) return SFT_BAD;
+        return (h->length > 0 && h->length <= SFT_MAX_AUDIO) ? SFT_AUDIO : SFT_SKIP;
+    if (!(h->flags & SFT_F_VIDEO)) return SFT_SKIP;
+    if (h->width < 64 || h->width > 1920 || h->height < 64 || h->height > 1088) return SFT_SKIP;
+    if ((h->width & 1) || (h->height & 1)) return SFT_SKIP;
+    if (h->length == 0 || h->length > SFT_MAX_VIDEO) return SFT_SKIP;
     return SFT_VIDEO;
 }
 
