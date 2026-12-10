@@ -1,5 +1,8 @@
 # Frame Tap U 0.5.2 (experimental, solo video)
 
+<img width="1344" height="756" alt="1796867020686" src="https://github.com/user-attachments/assets/6eec8b51-559f-4e5a-b78a-ff2df7adf459" />
+
+
 Homebrew para Wii U (Aroma) que muestra en el televisor y el GamePad el video de una
 Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
 
