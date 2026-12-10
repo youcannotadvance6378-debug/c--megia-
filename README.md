@@ -136,7 +136,7 @@ codigo de Switch Frame Tap.
 
 ## Créditos
 
-- **Tomas Uribe**: idea, pruebas en hardware real y dirección del proyecto.
+- **Yesica landay**: idea, pruebas en hardware real y dirección del proyecto.
 - **Claude** (Anthropic): código del cliente (protocolo, video, audio, controles).
 - **Gemini** (Google): imagen del banner.
 - **ChatGPT** (OpenAI): texto de presentación del proyecto.
