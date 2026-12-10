@@ -1,153 +1,158 @@
-# Frame Tap U 0.5.3 (experimental, solo video)
+# Frame Tap U 0.5.3
 
-<img width="1344" height="756" alt="1796867020686" src="https://github.com/user-attachments/assets/6eec8b51-559f-4e5a-b78a-ff2df7adf459" />
+<img width="1344" height="756" alt="Frame Tap U banner" src="https://github.com/user-attachments/assets/6eec8b51-559f-4e5a-b78a-ff2df7adf459" />
 
+**An experimental Wii U homebrew receiver for Nintendo Switch video, audio, and controller input.**
 
-Homebrew para Wii U (Aroma) que muestra en el televisor y el GamePad el video de una
-Nintendo Switch con [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
+Frame Tap U displays a Nintendo Switch stream on both the TV and the Wii U GamePad. It works with [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
 
-**Estado:** la 0.1 compilo con GitHub Actions y mostro video en consolas reales, con un
-retraso de unos 0,8 s al salir de un juego. **La 0.2 todavia no se ha compilado para
-Wii U ni probado en consola.** En PC se probaron el receptor de red y la cola.
+> **Development status:** Version 0.1 was built with GitHub Actions and displayed video on real Wii U hardware, with approximately 0.8 seconds of delay when exiting a game. Versions 0.2 and later have received PC-side testing of the network receiver and queue, but **version 0.5.3 has not yet been confirmed working on real Wii U hardware**. Treat this release as experimental.
 
-## Cambios en la 0.5.3
-- **"Paquete no valido":** ya no desconecta por un paquete que no se entiende o no cabe (audio enorme, video muy grande, medidas raras):
-  se descarta su contenido y se sigue (si era video, se pide un cuadro completo). Solo se desconecta si se pierde la sincronia.
-  Lo descartado y lo no valido quedan anotados, con los 32 bytes de la cabecera, en `sd:/wiiu/apps/frametap/error.txt`.
-- **Cuelgue al cerrar ("Menu de Wii U" sin llegar al menu):** la app anota cada paso de la salida en `salida.txt`
-  (se reescribe en cada cierre). Si se cuelga, la ultima linea dice en que paso se quedo.
-- El audio (SDL2) solo se inicia al conectar con el audio activado. Con el audio desactivado (boton - en el menu) la app
-  no toca SDL: sirve para comprobar si el cuelgue al cerrar tiene que ver con el audio.
+## Features
 
-## Cambios en la 0.5.2
-- **Corregido el parpadeo del mando** (la Switch lo conectaba y desconectaba sin parar): la app tomaba el aviso "acepto mando"
-  de cada paquete por separado y lo perdia cuando llegaba un paquete sin ese bit. Ahora aguanta 3 s sin nuevas cabeceras con el bit.
+- Nintendo Switch video displayed on the TV and GamePad.
+- Stereo PCM audio at 48 kHz, played through SDL2.
+- GamePad button and analog-stick input forwarded to the Switch.
+- Selectable network modes, an on-screen performance monitor, CSV statistics, and diagnostic logs.
+- Manual connection using the Switch's IP address.
 
-## Cambios en la 0.5.1
-- **Corregido:** la 0.5 nunca detectaba que la Switch aceptaba mando (el receptor descartaba el bit 128 de las cabeceras
-  antes de que la app lo leyera). Ahora `mando` pasa a `SI` cuando la Switch lo acepta.
-- Nueva opcion previa a conectar: **+** activa o desactiva el mando (se guarda en `mando.txt`), como - para el audio y Y para la red.
-- El medidor muestra la version real y el estado del mando: `SI`, `app`, `off` (desactivado por ti) o `Switch no` (la Switch no lo acepta).
-- Al pulsar B ya no dice "Se perdio la conexion" sino "Desconectado".
+## What's new in 0.5.3
 
-## Cambios en la 0.5
-- **Controles:** el GamePad manda sus botones y sticks a la Switch (mensaje "SFTI", como el visor de PC).
-  Requiere activar **"Controls from the viewer"** en Switch Frame Tap, en la Switch; si no, la app lo detecta y no envia nada.
-- Correspondencia: A, B, X, Y, L, R, ZL, ZR, +, -, cruceta, sticks y sus pulsaciones iguales; el boton **TV** hace de HOME de la Switch.
-  Sin Captura, giroscopio ni tactil.
-- Mientras el mando esta activo, B/X/Y ya no son de la app. **Mantén + y - 1 segundo** para cambiar entre "mando" y "app"
-  (en modo app: B desconectar, X medidor, Y audio). El medidor dice `mando SI`, `mando app` o `mando no`.
-- Al desconectar, la app suelta el mando en la Switch. Si la app se cuelga, la Switch lo suelta sola a los 0,5 s y lo desconecta a los 3 s.
-- Todavia no se ha probado en la consola.
+- **More resilient packet handling:** Unknown, oversized, or malformed packets (including unusually large audio/video packets or invalid dimensions) are discarded instead of immediately disconnecting the receiver. When a video packet is discarded, the app requests a complete frame. A connection is dropped only if synchronization is lost.
+- Discarded and invalid packets are recorded, including the 32-byte packet header, in `sd:/wiiu/apps/frametap/error.txt`.
+- **Shutdown diagnostics:** Each shutdown step is written to `salida.txt`, which is overwritten on every exit. If the app hangs while closing, the last line can help identify the step where it stopped.
+- SDL2 audio is initialized only after a connection is established and audio is enabled. With audio disabled using **-** in the menu, the app does not initialize or use SDL audio. This can help determine whether a shutdown hang is audio-related.
 
-## Cambios en la 0.4.1
-- Audio mas estable: en la 0.4 el sonido se pausaba y se vaciaba la cola decenas de veces por sesion (medido en el CSV).
-  Ahora no se pausa al quedarse sin datos, acumula 100 ms antes de empezar, y si se atrasa mas de 250 ms salta un solo paquete.
-  En el CSV, `audio_vacios` es solo informativo.
+## Version history
 
-## Cambios en la 0.4
-- **Audio** de la Switch (PCM 48 kHz estereo; en la Switch debe estar activo "Game audio"). Se reproduce con SDL2.
-  Boton **-** activa/desactiva el sonido (se guarda en audio.txt). Si el sonido va a tirones o con retraso, el
-  CSV trae `audio_cola_ms`, `audio_vacios` y `audio_resync`.
-- El modo de red por defecto es 512K; la tecla Y ya no pasa por 64K (peor en las pruebas).
-- **Compilar necesita** el paquete `wiiu-sdl2`. La 0.4 todavia no se ha compilado ni probado en la consola.
+### 0.5.2
+- Fixed controller status flickering. Previously, the receiver treated the "controller accepted" flag as if it applied only to an individual packet, so it was lost when a later packet did not contain that bit. The accepted state is now retained for 3 seconds without a new header containing the flag.
 
-## Cambios en la 0.3
-- El medidor y el CSV guardan la **resolucion** recibida y el **nombre** de cada opcion de red rechazada.
-- Nuevo modo de red **64K** (Y lo alterna; red.txt = 3).
-- Medidor mas pequeno (3 lineas cortas) para tapar menos imagen.
-- La 0.3 todavia no se ha compilado para la consola: se comprueba con GitHub Actions.
+### 0.5.1
+- Fixed controller detection. Version 0.5 discarded header bit 128 before the app could read it. The controller status now changes to `YES` when the Switch accepts input.
+- Added a **+** option before connecting to enable or disable controller input. The setting is saved in `mando.txt`.
+- The monitor now shows the actual version and controller state: `YES`, `app`, `off`, or `Switch no`.
+- Pressing **B** now displays "Disconnected" instead of "Connection lost".
 
-## Cambios en la 0.2
+### 0.5
+- Added GamePad button and stick forwarding to the Switch using the `SFTI` message, matching the PC viewer's input protocol.
+- Requires **Controls from the viewer** to be enabled in Switch Frame Tap on the Switch. If the option is disabled, Frame Tap U detects this and does not send controller input.
+- Button mapping: A, B, X, Y, L, R, ZL, ZR, +, -, D-pad, analog sticks, and stick clicks. The GamePad's **TV** button acts as the Switch HOME button.
+- Capture, gyroscope, and touchscreen input are not supported.
+- While controller input is active, B, X, and Y are no longer assigned to the Wii U app. **Hold + and - for 1 second** to switch between controller mode and app mode. In app mode: B disconnects, X toggles the monitor, and Y controls audio.
+- The app releases controller input when disconnected. If the app crashes, the Switch releases the controller after 0.5 seconds and disconnects it after 3 seconds.
+- This version has not yet been tested on the Wii U console.
 
-- Recepcion y decodificacion en hilos separados, con una cola muy corta.
-- Tres modos de red, con **Y** en el menu: `basica (como 0.1)` (mismas opciones de
-  socket que la 0.1), `mejorada 128K` (inicial) y `mejorada 512K`. Las mejoradas usan
-  memoria extra de red y opciones TCP, como hace Moonlight.
-- Medidor en pantalla (**X** lo oculta) y registro en `sd:/wiiu/apps/frametap/stats.csv`
-  (cada sesion se agrega al final).
+### 0.4.1
+- Improved audio stability. In version 0.4, the audio queue was paused and cleared repeatedly during a session. The app now avoids pausing when data runs out, buffers 100 ms before playback starts, and skips a single packet if the queue falls more than 250 ms behind.
+- The `audio_vacios` CSV field is informational only.
 
-### El medidor
+### 0.4
+- Added Switch audio playback: stereo PCM at 48 kHz, using SDL2. **Game audio** must be enabled in Switch Frame Tap on the Switch.
+- **-** toggles audio on or off; the setting is saved in `audio.txt`.
+- The CSV includes `audio_cola_ms`, `audio_vacios`, and `audio_resync` for investigating stutter or audio delay.
+- The default network mode is now 512K. **Y** no longer cycles through 64K, which performed worse in testing.
+- Building this version requires the `wiiu-sdl2` package. Version 0.4 had not yet been built or tested on the Wii U console.
 
-| Campo | Significado |
+### 0.3
+- The monitor and CSV now record the received resolution and the name of each rejected network option.
+- Added a **64K** network mode; **Y** cycles the mode (`red.txt = 3`).
+- Reduced the on-screen monitor to three short lines to cover less of the image.
+- This version was checked with GitHub Actions but had not yet been built for the console.
+
+### 0.2
+- Split network reception and decoding into separate threads, using a short queue.
+- Added three network modes, selectable with **Y** in the menu: **Basic (same as 0.1)**, **Enhanced 128K** (initial setting), and **Enhanced 512K**. The enhanced modes use additional network memory and TCP options, similar to Moonlight.
+- Added an on-screen performance monitor (**X** toggles it) and session logging to `sd:/wiiu/apps/frametap/stats.csv`. New sessions are appended to the file.
+
+## Performance monitor
+
+| Field | Description |
 |---|---|
-| video / audio Mbps | datos recibidos por segundo |
-| llegan / decod / vistos | cuadros por segundo recibidos, decodificados y dibujados |
-| decod ms | tiempo por cuadro (a 60 fps hay 16,7 ms) |
-| cola llena % | tiempo en que la red espero porque no habia hueco para el video |
-| en Switch ms | antiguedad del cuadro en la Switch al enviarlo (no es el retraso total) |
+| video / audio Mbps | Incoming data per second. |
+| received / decoded / displayed | Frames per second received, decoded, and rendered. |
+| decode ms | Time spent decoding each frame. At 60 FPS, a frame budget is about 16.7 ms. |
+| full queue % | Percentage of time the network receiver had to wait because there was no room for video data. |
+| on Switch ms | Age of the frame on the Switch when it was sent; this is not the total end-to-end latency. |
 
-Pistas, no pruebas: **cola llena alta** y decod cerca de 16 ms o mas apuntan a la
-decodificacion; **cola llena casi 0** y pocos cuadros mientras sube "en Switch" apuntan
-a la red o al envio. "llegan" menor que 60 tambien es normal si el juego va a 30 fps.
+These are diagnostic hints, not definitive measurements. A high **full queue** value and decode times near or above 16 ms may point to decoding limits. A nearly empty queue combined with a low frame rate and an increasing **on Switch** value may point to network or transmission issues. A received frame rate below 60 FPS can also be normal when the game itself runs at 30 FPS.
 
-### Como comparar
+### Comparing network modes
 
-La misma escena, 720p Low, 30 a 60 s por modo; **B** para desconectar, **Y** para cambiar
-de modo y **A** para volver a conectar. El modo basico ya incluye los hilos separados:
-para comparar con la 0.1 completa, usa el `.wuhb` antiguo.
+Use the same scene at 720p Low for 30–60 seconds per mode. Press **B** to disconnect, **Y** to change the mode, and **A** to reconnect. The Basic mode already uses separate threads; to compare against the original 0.1 implementation, use the older 0.1 `.wuhb` file.
 
-## Compilar
+## Building
 
-Elige una forma. El resultado es `frametap.wuhb`.
+The output file is `frametap.wuhb`. Choose one of the following methods.
 
-1. **Docker** (en la carpeta del proyecto):
+1. **Docker** (from the project directory):
 
        docker build -t frametap-builder .
        docker run --rm -v "$PWD":/project frametap-builder make
 
-2. **GitHub Actions**: sube esta carpeta a un repositorio (incluida `.github`),
-   abre Actions > build y descarga `frametap-wuhb`.
-3. **devkitPro instalado**: `dkp-pacman -S wiiu-dev ppc-freetype wiiu-sdl2` y luego `make`.
+2. **GitHub Actions:** Push the project folder, including `.github`, to a repository. Open **Actions > build** and download the `frametap-wuhb` artifact.
 
-Si falla, copia el primer error completo.
+3. **Local devkitPro installation:**
 
-## Usar
+       dkp-pacman -S wiiu-dev ppc-freetype wiiu-sdl2
+       make
 
-1. Wii U: copia `frametap.wuhb` a `sd:/wiiu/apps/`.
-2. Switch: instala Switch Frame Tap. En su app: Connection = **Network**,
-   Max resolution = **720p**, calidad **Low** para empezar. Reinicia la consola.
-3. Las dos en la misma red. Un adaptador LAN en la Wii U es lo recomendable.
-4. Cierra el visor de PC o Android si esta abierto (la Switch atiende a uno solo).
-5. Abre Frame Tap U, escribe la IP de la Switch con la cruceta y pulsa **A**.
-6. Abre un juego en la Switch (el modulo tarda unos 30 s tras encender).
+If the build fails, include the complete first error message when reporting the issue.
 
-**B** desconecta. **HOME** sale. La IP se guarda en `sd:/wiiu/apps/frametap/ip.txt`.
+## Setup and usage
 
-## Limitaciones
+1. On the Wii U, copy `frametap.wuhb` to `sd:/wiiu/apps/`.
+2. On the Switch, install and launch Switch Frame Tap. Set **Connection** to **Network**, **Max resolution** to **720p**, and start with **Low** quality. Restart the Switch if required by the sender.
+3. Connect both consoles to the same network. A wired LAN adapter for the Wii U is recommended.
+4. Close the PC or Android viewer if it is running; the Switch sender supports only one viewer at a time.
+5. Launch Frame Tap U, enter the Switch's IP address using the D-pad, and press **A**.
+6. Launch a game on the Switch. The Switch Frame Tap module may take about 30 seconds after startup to become available.
 
-- Sin audio (se recibe y se descarta) y sin control de la Switch.
-- Sin busqueda automatica ni reconexion automatica.
-- Hay que jugar con los mandos conectados a la Switch.
-- Los colores pueden verse algo distintos: el shader es el de Moonlight y no se ha
-  ajustado al formato de color de la Switch.
-- Paquetes de video de mas de 2 MB cortan la conexion.
+**Controls:** B disconnects. HOME exits the app. The Switch IP address is saved in `sd:/wiiu/apps/frametap/ip.txt`.
 
-## Que comprobar en la primera prueba
+To use controller forwarding, enable **Controls from the viewer** in Switch Frame Tap on the Switch and enable controller input in Frame Tap U before connecting.
 
-1. La app abre y muestra la pantalla de la IP.
-2. Dice "Conectado" y aparece imagen al abrir un juego.
-3. Fluidez y retraso en un menu y en un juego con mucho movimiento.
-4. Bloques, parpadeos, cortes o cuelgues, y cuanto tarda en pasar.
-5. B y HOME responden.
+## Current limitations and notes
 
-## Pruebas en PC
+- The project is experimental. Features added after version 0.1 still require confirmation on real Wii U hardware.
+- No automatic device discovery or automatic reconnection.
+- Both consoles must be connected to the same local network; a wired connection for the Wii U is recommended.
+- Controller forwarding requires the corresponding viewer-input option in Switch Frame Tap.
+- Capture, gyroscope, and touchscreen input are not supported.
+- Colors may look slightly different because the shader is based on Moonlight and has not been calibrated for the Switch's color format.
+- Large or malformed packets are handled by the 0.5.3 receiver; loss of synchronization can still terminate the connection.
+
+## First-test checklist
+
+When testing on a real Wii U, please check:
+
+1. The app launches and displays the IP address screen.
+2. The app reports **Connected** and displays an image after a Switch game is opened.
+3. Video smoothness and latency in both a menu and a game with significant motion.
+4. Any blocks, flickering, freezes, or crashes, including how long it takes for them to occur.
+5. Whether B and HOME respond correctly.
+6. Audio playback and controller input, if those features are enabled.
+
+Please include the Wii U model, connection type (Wi-Fi or Ethernet), Switch Frame Tap settings, and relevant files from `sd:/wiiu/apps/frametap/` when reporting a problem.
+
+## PC-side tests
+
+Run the available tests from the project directory:
 
     python3 tests/test_sft.py
     cc -pthread tests/queue_test.c src/queue.c -o /tmp/queue_test && /tmp/queue_test
 
-## Licencia
+## License and third-party components
 
-GPL-3.0-or-later (ver `LICENSE`). `src/font.c`, `src/font.h` y `src/shaders/` vienen de
-[Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu); `src/video.c` se basa
-en su decodificador y renderizado, y `src/net.c` en su configuracion de red. El receptor de red es codigo propio y no incluye
-codigo de Switch Frame Tap.
+This project is licensed under **GPL-3.0-or-later** (see `LICENSE`).
 
-## Créditos
+Parts of `src/font.c`, `src/font.h`, and `src/shaders/` come from [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu). `src/video.c` is based on its decoder and rendering implementation, and `src/net.c` is based on its network configuration. The network receiver is original project code and does not include code from Switch Frame Tap.
 
-- **Yesica landay**: idea, pruebas en hardware real y dirección del proyecto.
-- **Claude** (Anthropic): código del cliente (protocolo, video, audio, controles).
-- **Gemini** (Google): imagen del banner.
-- **ChatGPT** (OpenAI): texto de presentación del proyecto.
-- Protocolo del emisor: [switch-frame-tap](https://github.com/TomasUribe/switch-frame-tap).
-- Fuente, shaders y video: [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu) (GPL-3.0).
+## Credits
+
+- **Yesica landay** — Project idea, real-hardware testing, and project direction.
+- **Claude** (Anthropic) — Client implementation, including protocol, video, audio, and controller features.
+- **Gemini** (Google) — Banner artwork.
+- **ChatGPT** (OpenAI) — Project documentation and presentation text.
+- **Sender protocol:** [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
+- **Video, shaders, and font components:** [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu) (GPL-3.0).
