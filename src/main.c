@@ -3,6 +3,7 @@
 #include <malloc.h>
 #include <stdarg.h>
 static void ensure_audio(void);
+void trace(const char *what);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +29,7 @@ static void ensure_audio(void);
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.5.4"
+#define VERSION     "0.5.5"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -218,6 +219,23 @@ static int stream_thread(int argc, void *argv)
     }
     audio_stop();
     thread_done = true;
+    return 0;
+}
+
+static volatile bool cleanup_done;
+
+static int cleanup_main(int argc, void *argv)
+{
+    (void)argc; (void)argv;
+    trace("video");
+    video_shutdown();
+    trace("memoria");
+    for (int i = 0; i < QUEUE_SLOTS; i++) free(queue.slot[i].data);
+    free(decoder_stack);
+    free(thread_stack);
+    trace("graficos");
+    WHBGfxShutdown();
+    cleanup_done = true;
     return 0;
 }
 
@@ -604,14 +622,17 @@ int main(void)
     Font_Deinit();
     trace("audio");
     audio_shutdown();
-    trace("video");
-    video_shutdown();
-    trace("memoria");
-    for (int i = 0; i < QUEUE_SLOTS; i++) free(queue.slot[i].data);
-    free(decoder_stack);
-    free(thread_stack);
-    trace("graficos");
-    WHBGfxShutdown();
+    /* Tras HOME la GPU y el decodificador ya no son nuestros y cualquier llamada puede quedarse esperando.
+       La limpieza va en un hilo aparte con limite de tiempo: si se cuelga, se sigue sin ella. */
+    {
+        static OSThread cleanup_thread;
+        uint8_t *cstack = memalign(16, STACK_SIZE);
+        cleanup_done = false;
+        if (cstack && run_thread(&cleanup_thread, cleanup_main, cstack, OS_THREAD_ATTRIB_AFFINITY_CPU1)) {
+            for (int ms = 0; !cleanup_done && ms < 2000; ms += 10) OSSleepTicks(OSMillisecondsToTicks(10));
+            trace(cleanup_done ? "limpieza completa" : "limpieza colgada: se sigue sin ella");
+        }
+    }
     trace("log udp");
     WHBLogUdpDeinit();
     trace("sd y proc (ultima linea)");

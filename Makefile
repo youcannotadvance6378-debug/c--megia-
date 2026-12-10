@@ -7,8 +7,11 @@ endif
 
 TOPDIR ?= $(CURDIR)
 
-APP_NAME      := Frame Tap U
-APP_SHORTNAME := Frame Tap U
+# Al cambiar de version: tambien VERSION en src/main.c y `python3 tools/make_icon.py <version>`
+APP_VERSION   := 0.5.5
+APP_NAME      := Frame Tap U $(APP_VERSION)
+APP_SHORTNAME := Frame Tap U $(APP_VERSION)
+APP_ICON      := $(TOPDIR)/icon.png
 APP_AUTHOR    := frametap
 
 include $(DEVKITPRO)/wut/share/wut_rules

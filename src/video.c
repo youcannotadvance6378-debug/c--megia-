@@ -286,8 +286,7 @@ extern void trace(const char *what);
 
 void video_shutdown(void)
 {
-    trace("video: GPU");
-    GX2DrawDone();
+    /* Sin llamadas a GX2 aqui: tras HOME el sistema ya quito la GPU a la app y esperarla cuelga la consola. */
     trace("video: ocultar");
     video_hide();
     trace("video: cerrar decodificador");
