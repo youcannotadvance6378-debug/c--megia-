@@ -6,7 +6,7 @@
 
 Frame Tap U displays a Nintendo Switch stream on both the TV and the Wii U GamePad. It works with [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap).
 
-> **Development status:** Version 0.1 was built with GitHub Actions and displayed video on real Wii U hardware, with approximately 0.8 seconds of delay when exiting a game. Versions 0.2 and later have received PC-side testing of the network receiver and queue, but **version 0.5.3 has not yet been confirmed working on real Wii U hardware**. Treat this release as experimental.
+> **Development status:** Frame Tap U 0.5.6 has been tested on real Wii U hardware. Streaming and repeated exits with HOME completed without reproducing the shutdown freeze described below. This confirms the reported shutdown fix in the tested scenario; it does not guarantee that every feature or all hardware/network configurations are fully stable. The project remains experimental.
 
 ## Features
 
@@ -15,6 +15,33 @@ Frame Tap U displays a Nintendo Switch stream on both the TV and the Wii U GameP
 - GamePad button and analog-stick input forwarded to the Switch.
 - Selectable network modes, an on-screen performance monitor, CSV statistics, and diagnostic logs.
 - Manual connection using the Switch's IP address.
+
+## Shutdown crash investigation and fix (0.5.4–0.5.6)
+
+A Wii U system log captured the freeze that occurred after pressing HOME. The sequence showed:
+
+- HOME was pressed and the system released the app's foreground display (`DRC HOME Button Pressed` and `Release Foreground`). This part was normal.
+- The app then triggered a CPU exception: `Instruction at 0x01157520 invalid access of 0x00000000`, inside `GX2DrawDone`, called by `video_shutdown` from `main`.
+- Shortly afterward, the system reported `COS encountered unrecoverable error` and remained on the Wii U loading screen with the audio repeating.
+- The `salida.txt` file from the same shutdown ended at the `GX2DrawDone` step.
+
+This established that the issue was an application shutdown error, not simply a thread waiting indefinitely. The `GX2DrawDone` call had been added in 0.5.4 to wait for the GPU, but it failed because the graphics subsystem had already been torn down.
+
+### Fixes
+
+- **0.5.5:** Removed the problematic `GX2DrawDone` call. The available crash log was from 0.5.4, so it could not establish whether 0.5.5 shut down correctly.
+- **0.5.6:** Moved `WHBGfxShutdown` back to the main thread, following the shutdown pattern used by wut applications. In 0.5.5, it had been moved to a helper thread, which was considered risky because a failure there could also freeze the console.
+- The remaining helper threads are used only for video-decoder shutdown and memory cleanup, with a 2-second time limit. This timeout does not protect against a fatal fault in that cleanup code.
+
+### Wii U hardware test
+
+Version 0.5.6 was subsequently tested on a real Wii U. The app streamed for several minutes and was exited with HOME repeatedly; the previous freeze on the Wii U Menu was not reproduced.
+
+This test confirms that the reported shutdown problem was resolved in the tested scenario. Further testing is still useful, especially across longer sessions and different network conditions.
+
+### Next development step
+
+Automatic reconnection is planned for **version 0.6**, after the shutdown behavior is considered stable.
 
 ## What's new in 0.5.3
 
@@ -114,7 +141,7 @@ To use controller forwarding, enable **Controls from the viewer** in Switch Fram
 
 ## Current limitations and notes
 
-- The project is experimental. Features added after version 0.1 still require confirmation on real Wii U hardware.
+- The project is experimental. Version 0.5.6 has passed the real-hardware shutdown test described above, but this does not constitute exhaustive validation of every feature or configuration.
 - No automatic device discovery or automatic reconnection.
 - Both consoles must be connected to the same local network; a wired connection for the Wii U is recommended.
 - Controller forwarding requires the corresponding viewer-input option in Switch Frame Tap.
@@ -122,15 +149,15 @@ To use controller forwarding, enable **Controls from the viewer** in Switch Fram
 - Colors may look slightly different because the shader is based on Moonlight and has not been calibrated for the Switch's color format.
 - Large or malformed packets are handled by the 0.5.3 receiver; loss of synchronization can still terminate the connection.
 
-## First-test checklist
+## Regression-test checklist
 
-When testing on a real Wii U, please check:
+When testing a new build on a real Wii U, please check:
 
 1. The app launches and displays the IP address screen.
 2. The app reports **Connected** and displays an image after a Switch game is opened.
 3. Video smoothness and latency in both a menu and a game with significant motion.
 4. Any blocks, flickering, freezes, or crashes, including how long it takes for them to occur.
-5. Whether B and HOME respond correctly.
+5. Whether B disconnects correctly and HOME exits to the Wii U Menu without freezing. Repeat the HOME exit several times, including after a few minutes of streaming.
 6. Audio playback and controller input, if those features are enabled.
 
 Please include the Wii U model, connection type (Wi-Fi or Ethernet), Switch Frame Tap settings, and relevant files from `sd:/wiiu/apps/frametap/` when reporting a problem.
