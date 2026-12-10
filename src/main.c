@@ -28,7 +28,7 @@ static void ensure_audio(void);
 #include "stats.h"
 #include "video.h"
 
-#define VERSION     "0.5.3"
+#define VERSION     "0.5.4"
 #define STACK_SIZE  (128 * 1024)
 
 static int ip[4] = { 192, 168, 1, 100 };
@@ -127,7 +127,16 @@ static const char *receive_loop(int fd, slot_t **held)
         sft_header_t h;
         if (sft_read(fd, raw, sizeof(raw), true, &stop_flag)) return stop_flag ? "Desconectado" : "Se perdio la conexion";
         sft_kind_t kind = sft_parse_header(raw, &h);
-        if (kind == SFT_BAD) { log_header("BAD", raw); return "Paquete no valido (la cabecera queda en error.txt, en la SD)."; }
+        if (kind == SFT_BAD) {                       /* flujo desfasado: se busca la siguiente cabecera */
+            log_header("BAD", raw);
+            for (int tries = 0; kind == SFT_BAD && tries < 64; tries++) {
+                if (sft_resync(fd, raw, &stop_flag)) return stop_flag ? "Desconectado" : "Se perdio la conexion";
+                kind = sft_parse_header(raw, &h);
+            }
+            if (kind == SFT_BAD) return "Paquete no valido (la cabecera queda en error.txt, en la SD).";
+            log_header("RESYNC", raw);
+            want_key = true;
+        }
         pad_set_accepts(h.input);
         if (kind == SFT_EMPTY) continue;
 
@@ -253,7 +262,7 @@ static void log_header(const char *why, const uint8_t raw[SFT_HEADER_SIZE])
 }
 
 /* Registro de la salida: si la consola se cuelga al cerrar, la ultima linea dice donde. */
-static void trace(const char *what)
+void trace(const char *what)
 {
     static bool first = true;
     sd_log("/salida.txt", first, "%u %s\n", (unsigned)OSTicksToMilliseconds(OSGetTime()), what);

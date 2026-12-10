@@ -111,6 +111,22 @@ int sft_read(int fd, uint8_t *buf, size_t len, bool idle_ok, const volatile bool
     return 0;
 }
 
+int sft_resync(int fd, uint8_t raw[SFT_HEADER_SIZE], const volatile bool *stop)
+{
+    for (size_t scanned = 0; scanned < (4u << 20); ) {
+        for (size_t k = 1; k + 6 <= SFT_HEADER_SIZE; k++) {
+            if (memcmp(raw + k, "SFTR", 4) == 0 && raw[k + 4] == 2 && raw[k + 5] == 0) {
+                memmove(raw, raw + k, SFT_HEADER_SIZE - k);
+                return sft_read(fd, raw + SFT_HEADER_SIZE - k, k, false, stop);
+            }
+        }
+        memmove(raw, raw + SFT_HEADER_SIZE - 5, 5);     /* la marca puede quedar partida entre dos lecturas */
+        if (sft_read(fd, raw + 5, SFT_HEADER_SIZE - 5, false, stop)) return -1;
+        scanned += SFT_HEADER_SIZE - 5;
+    }
+    return -1;
+}
+
 static atomic_flag send_lock = ATOMIC_FLAG_INIT;
 
 int sft_send(int fd, const void *buf, size_t len)

@@ -43,6 +43,8 @@ int  sft_connect(const char *ip, int port, int timeout_ms, const volatile bool *
                  sft_tune_t tune, void *tune_ctx);  /* fd, o -1 */
 /* 0 = leido entero; -1 = error, cierre o parada. idle_ok: esperar sin limite
  * al primer byte (la consola calla si no hay juego); despues, 5 s sin datos es error. */
+/* raw trae una cabecera mala: busca la marca SFTR mas adelante y deja en raw la cabecera siguiente. 0 = ok, -1 = error */
+int  sft_resync(int fd, uint8_t raw[SFT_HEADER_SIZE], const volatile bool *stop);
 int  sft_read(int fd, uint8_t *buf, size_t len, bool idle_ok, const volatile bool *stop);
 int  sft_request_keyframe(int fd);
 /* Envia bytes (varios hilos pueden llamar). 0 = enviado; 1 = el socket estaba lleno (no se envio nada); -1 = error. */

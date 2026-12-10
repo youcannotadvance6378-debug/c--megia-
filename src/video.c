@@ -282,11 +282,25 @@ bool video_draw(bool force, void (*overlay)(void))
     return i >= 0 && fresh;
 }
 
+extern void trace(const char *what);
+
 void video_shutdown(void)
 {
-    video_reset();
+    trace("video: GPU");
+    GX2DrawDone();
+    trace("video: ocultar");
+    video_hide();
+    trace("video: cerrar decodificador");
+    OSLockMutex(&draw_lock);
+    close_decoder();
+    trace("video: liberar cuadros");
+    free_frames();
+    serial = drawn_serial = 0;
+    OSUnlockMutex(&draw_lock);
+    trace("video: memoria");
     free(dec_mem);
     free(tv_attribs);
     free(drc_attribs);
+    trace("video: shaders");
     WHBGfxFreeShaderGroup(&shader);
 }
