@@ -133,3 +133,12 @@ GPL-3.0-or-later (ver `LICENSE`). `src/font.c`, `src/font.h` y `src/shaders/` vi
 [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu); `src/video.c` se basa
 en su decodificador y renderizado, y `src/net.c` en su configuracion de red. El receptor de red es codigo propio y no incluye
 codigo de Switch Frame Tap.
+
+## Créditos
+
+- **Tomas Uribe**: idea, pruebas en hardware real y dirección del proyecto.
+- **Claude** (Anthropic): código del cliente (protocolo, video, audio, controles).
+- **Gemini** (Google): imagen del banner.
+- **ChatGPT** (OpenAI): texto de presentación del proyecto.
+- Protocolo del emisor: [switch-frame-tap](https://github.com/TomasUribe/switch-frame-tap).
+- Fuente, shaders y video: [Moonlight Wii U](https://github.com/GaryOderNichts/moonlight-wiiu) (GPL-3.0).
